@@ -39,7 +39,7 @@ a{color:#f39c12}.small{color:#a99f8d;font-size:14px}
 <label>الإيميل (اختياري)</label><input name="email" type="email" placeholder="name@email.com" dir="ltr" style="text-align:left"><label>رقم الواتساب</label><input name="phone" required placeholder="05xxxxxxxx أو +961xxxxxxxx" dir="ltr" style="text-align:left">
 <label>المدينة وعدد الفروع</label><input name="message" required placeholder="مثال: جدة، فرعين">
 <label>شو أكبر مشكلة عندك هلأ؟</label><textarea name="notes" rows="3"></textarea>
-<div class="cf-turnstile" data-sitekey="0x4AAAAAAG03BZvy1s5Ld39e" data-theme="dark"></div><button type="submit">ابعت الطلب</button><p id="ok" class="small"></p></form></div>
+<div id="ts-box"></div><button type="submit">ابعت الطلب</button><p id="ok" class="small"></p></form></div>
 <p class="small">Migera كمان بتساعد بالاستثمار العقاري بجورجيا مع York Towers، وبامتياز Meetup Coffee Shop، وقريباً متجر Migera. <a href="realestate.html">عقارات جورجيا</a> · <a href="meetup.html">Meetup</a> · <a href="shop.html">المتجر</a> · <a href="index.html">الرئيسية</a></p>
 </div>
 <script>
@@ -48,4 +48,4 @@ const d=Object.fromEntries(new FormData(e.target)); if(d.company_website){docume
 try{await fetch('https://script.google.com/macros/s/AKfycbyDuyXQ2Mm5pr6fOlXB5tnt-Cz364wSnobOkaKNWFPmYMFuE9CZ6pHd7k8qu_hGh0WN/exec',{method:'POST',mode:'no-cors',body:JSON.stringify(d)});
 document.getElementById('ok').textContent='وصلنا طلبك. منتواصل معك قريباً.';e.target.reset();}
 catch(err){document.getElementById('ok').textContent='صار خطأ. ابعتلنا واتساب مباشرة.';}});
-</script><script src="https://challenges.cloudflare.com/turnstile/v0/api.js" async defer></script></body></html>
+</script><script src="https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit" async defer onload="turnstile.render('#ts-box',{sitekey:'0x4AAAAAAG03BZvy1s5Ld39e',theme:'dark',appearance:'always'})"></script></body></html>
