@@ -96,7 +96,23 @@ document.addEventListener('DOMContentLoaded', () => {
     });
   });
 
-  // ── Lead Forms → Google Sheets ──
+
+
+  // Cloudflare Turnstile invisible captcha on lead forms
+  const ts=document.createElement('script'); ts.src='https://challenges.cloudflare.com/turnstile/v0/api.js'; ts.async=true; ts.defer=true; document.head.appendChild(ts);
+  document.querySelectorAll('.lead-form').forEach(form => {
+    const box=document.createElement('div'); box.className='cf-turnstile'; box.dataset.sitekey='0x4AAAAAAG03BZvy1s5Ld39e'; box.dataset.theme='dark';
+    const btn=form.querySelector('button[type="submit"]'); if(btn) form.insertBefore(box,btn); else form.appendChild(box);
+  });
+
+  // Anti spam: honeypot plus time trap plus basic validation
+  document.querySelectorAll('.lead-form').forEach(form => {
+    const hp=document.createElement('input'); hp.type='text'; hp.name='company_website'; hp.tabIndex=-1; hp.autocomplete='off';
+    hp.setAttribute('aria-hidden','true'); hp.style.position='absolute'; hp.style.left='-9999px'; form.appendChild(hp);
+    form.dataset.loadedAt=Date.now();
+  });
+
+  // Lead Forms to Google Sheets
   document.querySelectorAll('.lead-form').forEach(form => {
     form.addEventListener('submit', async (e) => {
       e.preventDefault();
@@ -110,6 +126,15 @@ document.addEventListener('DOMContentLoaded', () => {
 
       const data = {};
       new FormData(form).forEach((v, k) => data[k] = v);
+      if (data.company_website || Date.now() - Number(form.dataset.loadedAt || 0) < 3000) {
+        if (successEl) successEl.style.display = 'block';
+        btn.textContent = originalText; btn.disabled = false; return;
+      }
+      delete data.company_website;
+      if (data.phone && !/^\+?[0-9 ()]{8,18}$/.test(data.phone)) {
+        btn.textContent = 'Check phone number'; btn.disabled = false;
+        setTimeout(() => { btn.textContent = originalText; }, 3000); return;
+      }
       data.sheet = form.dataset.sheet || 'General';
       data.timestamp = new Date().toISOString();
       data.source_url = window.location.href;
