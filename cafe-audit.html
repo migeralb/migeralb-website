@@ -44,7 +44,7 @@ a{color:#f39c12}.small{color:#a99f8d;font-size:14px}
 </div>
 <script>
 document.getElementById('f').addEventListener('submit',async e=>{e.preventDefault();
-const d=Object.fromEntries(new FormData(e.target)); if(d.company_website){document.getElementById('ok').textContent='وصلنا طلبك.';return;} delete d.company_website; if(!/^\+?[0-9 ]{8,16}$/.test(d.phone||'')){document.getElementById('ok').textContent='تأكد من رقم الواتساب.';return;}d.turnstile_token=(document.querySelector('[name=cf-turnstile-response]')||{}).value||'';d.sheet='Consulting';d.business_type='Cafe Audit Saudi';d.message=(d.message||'')+' | '+(d.notes||'');d.source_url=location.href;
+const d=Object.fromEntries(new FormData(e.target)); if(d.company_website){document.getElementById('ok').textContent='وصلنا طلبك.';return;} delete d.company_website; if(!/^\+?[0-9 ]{8,16}$/.test(d.phone||'')){document.getElementById('ok').textContent='تأكد من رقم الواتساب.';return;}d.turnstile_token=(document.querySelector('[name=cf-turnstile-response]')||{}).value||'';d.timestamp=new Date().toISOString();d.sheet='Consulting';d.business_type='Cafe Audit Saudi';d.message=(d.message||'')+' | '+(d.notes||'');d.source_url=location.href;
 try{await fetch('https://script.google.com/macros/s/AKfycbyDuyXQ2Mm5pr6fOlXB5tnt-Cz364wSnobOkaKNWFPmYMFuE9CZ6pHd7k8qu_hGh0WN/exec',{method:'POST',mode:'no-cors',body:JSON.stringify(d)});
 document.getElementById('ok').textContent='وصلنا طلبك. منتواصل معك قريباً.';e.target.reset();}
 catch(err){document.getElementById('ok').textContent='صار خطأ. ابعتلنا واتساب مباشرة.';}});
