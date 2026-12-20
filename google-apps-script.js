@@ -23,7 +23,7 @@ const CALENDLY_LINK = 'https://calendly.com/migeralb/30min';
 // ── Sheet column headers ──
 const SHEET_HEADERS = {
   Consulting:   ['Timestamp', 'Name', 'Email', 'Phone', 'Business Type', 'Message', 'Source'],
-  RealEstate:   ['Timestamp', 'Name', 'Email', 'Phone', 'Nationality', 'Budget (USD)', 'Purpose', 'Location Preference', 'Message', 'Source'],
+  RealEstate:   ['Timestamp', 'Name', 'Email', 'Phone', 'Nationality', 'Budget (USD)', 'Purpose', 'Location Preference', 'Project Interest', 'Buying Timing', 'Consent Share Developer', 'Message', 'Source'],
   Franchise:    ['Timestamp', 'Name', 'Email', 'Phone', 'Proposed Location', 'Brand Interest', 'Available Investment', 'Message', 'Source'],
   MeetupOrders: ['Timestamp', 'Name', 'Email', 'Phone', 'Country', 'Delivery Address', 'Order Summary', 'Total', 'Notes'],
   ShopNotify:   ['Timestamp', 'Email'],
@@ -31,7 +31,7 @@ const SHEET_HEADERS = {
 
 const FIELD_MAP = {
   Consulting:   ['timestamp', 'name', 'email', 'phone', 'business_type', 'message', 'source_url'],
-  RealEstate:   ['timestamp', 'name', 'email', 'phone', 'nationality', 'budget', 'purpose', 'investment_purpose', 'message', 'source_url'],
+  RealEstate:   ['timestamp', 'name', 'email', 'phone', 'nationality', 'budget', 'purpose', 'investment_purpose', 'project_interest', 'buying_timing', 'consent_share_developer', 'message', 'source_url'],
   Franchise:    ['timestamp', 'name', 'email', 'phone', 'country', 'franchise_type', 'investment', 'message', 'source_url'],
   MeetupOrders: ['timestamp', 'name', 'email', 'phone', 'country', 'address', 'order_summary', 'total', 'notes'],
   ShopNotify:   ['timestamp', 'email'],
