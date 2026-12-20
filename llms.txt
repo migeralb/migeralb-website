@@ -6,6 +6,7 @@
 
 - [Home](https://www.migeralb.com/): Who MIGERA is and what it does.
 - [Cafe audit in Saudi Arabia](https://www.migeralb.com/cafe-audit.html): Arabic page for owners of existing coffee shops in Saudi Arabia. The audit looks at labour scheduling, material cost, waste, sales, customer experience, procedures and the team. Prices start from SAR 4,900 per branch.
+- [Cafe Audit in English](https://www.migeralb.com/cafe-audit-en.html): English version of the cafe audit page with the same request form.
 - [Consulting services](https://www.migeralb.com/services.html): Hospitality consulting, operational review, franchise support and staff training.
 - [Property in Georgia](https://www.migeralb.com/realestate.html): Property investment in Tbilisi and Batumi as an authorised York Towers broker. Prices start from USD 48,000 and installments are available.
 - [Meetup Coffee Shop](https://www.migeralb.com/meetup.html): The Meetup Coffee Shop brand and franchise in Lebanon, with branches in Dekwaneh, Kaslik and Jounieh.
