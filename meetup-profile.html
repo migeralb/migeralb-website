@@ -285,5 +285,30 @@ var io=new IntersectionObserver(function(es){es.forEach(function(e){if(e.isInter
 document.querySelectorAll(".reveal").forEach(function(el){io.observe(el);});
 }else{document.querySelectorAll(".reveal").forEach(function(el){el.classList.add("in");});}
 </script>
+<script>
+(function(){
+  try{
+    var q=new URLSearchParams(location.search);
+    var d={
+      sheet:'ProfileViews',
+      timestamp:new Date().toISOString(),
+      page:location.pathname,
+      referrer:document.referrer||'',
+      utm_source:q.get('utm_source')||'',
+      utm_medium:q.get('utm_medium')||'',
+      utm_campaign:q.get('utm_campaign')||'',
+      utm_term:q.get('utm_term')||'',
+      utm_content:q.get('utm_content')||''
+    };
+    var url='https://script.google.com/macros/s/AKfycbyDuyXQ2Mm5pr6fOlXB5tnt-Cz364wSnobOkaKNWFPmYMFuE9CZ6pHd7k8qu_hGh0WN/exec';
+    var body=JSON.stringify(d);
+    if(navigator.sendBeacon){
+      navigator.sendBeacon(url,new Blob([body],{type:'text/plain;charset=UTF-8'}));
+    }else{
+      fetch(url,{method:'POST',mode:'no-cors',keepalive:true,headers:{'Content-Type':'text/plain;charset=UTF-8'},body:body});
+    }
+  }catch(e){}
+})();
+</script>
 </body>
 </html>
