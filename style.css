@@ -680,6 +680,27 @@ strong { font-weight: 500; color: var(--charcoal); }
 @keyframes fadeIn { from { opacity: 0; } to { opacity: 1; } }
 
 /* ── RESPONSIVE ── */
+
+/* Homepage hero safe crop: full meetup sign, no dynamic zoom crop */
+.hero { background: #11110f; }
+.hero-bg-home {
+  background-size: cover;
+  background-position: center 42%;
+  background-repeat: no-repeat;
+  filter: brightness(0.52);
+  transform: none;
+  animation: none;
+}
+.hero-overlay {
+  background: linear-gradient(180deg, rgba(10,10,10,0.16) 0%, rgba(10,10,10,0.42) 52%, rgba(10,10,10,0.74) 100%);
+}
+@media (max-aspect-ratio: 8/5) {
+  .hero-bg-home {
+    background-size: 100% auto;
+    background-position: center calc(var(--nav-h) + 8px);
+  }
+}
+
 @media (max-width: 1024px) {
   .strip-grid { grid-template-columns: 1fr; gap: 3rem; }
   .pillars { grid-template-columns: 1fr; }
