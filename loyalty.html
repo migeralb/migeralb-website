@@ -1,4 +1,4 @@
-<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate"><meta http-equiv="Pragma" content="no-cache"><meta http-equiv="Expires" content="0"><!-- loyalty v2026-12-21-pin-reset -->
+<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate"><meta http-equiv="Pragma" content="no-cache"><meta http-equiv="Expires" content="0"><!-- loyalty v2026-12-21-staff-edit -->
 <title>Meetup Loyalty | Loyalty, with a twist</title><meta name="description" content="Meetup Coffee Shop loyalty. Collect Christmas stickers, complete the card and get a FREE drink. Kaslik, Dekwaneh, Jounieh.">
 <style>
 *{box-sizing:border-box}body{margin:0;font-family:Georgia,'Times New Roman',serif;background:#f7f1e5;color:#241a12}
@@ -21,7 +21,7 @@ input,select{width:100%;padding:13px;margin:6px 0 12px;border:1px solid #d8c6a4;
 .btn.alt{background:#164923}.btn.gold{background:#c9962e;color:#241a12}.btn:disabled{opacity:.55}.qr{width:150px;height:150px}
 .grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:12px;text-align:center}
 .small{font-size:14px;color:#6b5a44}.msg{padding:12px;border-radius:12px;background:#eef5e9;margin:10px 0}.hist{border-top:1px solid #e4d5ba;padding:10px 0}
-.statsGrid{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin:14px 0}.stat{background:#fffdf7;border:1px solid #e4d5ba;border-radius:18px;padding:16px}.stat b{display:block;font-size:34px;color:#6d1423;line-height:1}.stat span{color:#6b5a44;font-size:15px}.adminSection{background:#fffdf7;border:1px solid #e4d5ba;border-radius:20px;padding:18px;margin:14px 0}.adminSection h3{margin:0 0 10px;color:#164923}.collectionGrid{display:grid;grid-template-columns:repeat(3,1fr);gap:12px;text-align:center}.collectionGrid img{width:100%;aspect-ratio:1;object-fit:cover;border-radius:50%;border:2px dashed #b7a27c;background:#fff}.collectionGrid .small{margin-top:5px}.branchCard{background:#fffdf7;border:1px solid #e4d5ba;border-radius:20px;padding:16px}.branchCard h3{color:#164923;margin:4px 0}.staffRow{display:flex;justify-content:space-between;gap:10px;padding:10px 0;border-top:1px solid #e4d5ba}.rangeRow{display:flex;align-items:center;gap:12px}.rangeRow output{font-size:28px;font-weight:bold;color:#6d1423;min-width:34px;text-align:center}input[type=range]{accent-color:#6d1423}
+.statsGrid{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin:14px 0}.stat{background:#fffdf7;border:1px solid #e4d5ba;border-radius:18px;padding:16px}.stat b{display:block;font-size:34px;color:#6d1423;line-height:1}.stat span{color:#6b5a44;font-size:15px}.adminSection{background:#fffdf7;border:1px solid #e4d5ba;border-radius:20px;padding:18px;margin:14px 0}.adminSection h3{margin:0 0 10px;color:#164923}.collectionGrid{display:grid;grid-template-columns:repeat(3,1fr);gap:12px;text-align:center}.collectionGrid img{width:100%;aspect-ratio:1;object-fit:cover;border-radius:50%;border:2px dashed #b7a27c;background:#fff}.collectionGrid .small{margin-top:5px}.branchCard{background:#fffdf7;border:1px solid #e4d5ba;border-radius:20px;padding:16px}.branchCard h3{color:#164923;margin:4px 0}.staffRow{display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px;padding:10px 0;border-top:1px solid #e4d5ba}.staffRow.inactive{opacity:.55}.staffActions{display:flex;gap:8px;flex-wrap:wrap}.btn.smallBtn{width:auto;padding:9px 16px;margin:0;font-size:14px}.btn.danger{background:#8a8a8a}.badge{display:inline-block;padding:2px 9px;border-radius:999px;background:#e8ddc8;color:#6b5a44;font-size:12px;font-weight:bold}.badge.off{background:#6d1423;color:#fff}.staffEdit{border:2px solid #164923;border-radius:16px;padding:14px;margin:12px 0;background:#fff}.rangeRow{display:flex;align-items:center;gap:12px}.rangeRow output{font-size:28px;font-weight:bold;color:#6d1423;min-width:34px;text-align:center}input[type=range]{accent-color:#6d1423}
 @media(max-width:520px){.logo{width:122px}.head h1{font-size:21px}}
 </style></head><body><div class="wrap">
 <header><strong>meetup Coffee Shop</strong><div class="small">Kaslik · Dekwaneh · Jounieh</div></header>
@@ -311,6 +311,7 @@ async function localStaffOk(){
   if(DB.mainPinHash && h===DB.mainPinHash) return {name:'Main Admin',branch:branch,role:'main admin'};
   const s=DB.staff.find(x=>x.codeHash===h);
   if(!s){ msg('Staff code not recognized.'); return null; }
+  if(s.active===false){ msg('This staff code is deactivated. Ask the main admin.'); return null; }
   if(s.branch!=='All branches' && s.branch!==branch){ msg('This staff code is for '+s.branch+', not '+branch+'.'); return null; }
   return s;
 }
@@ -417,12 +418,13 @@ async function renderAdmin(){
     +'<button class="btn gold" onclick="saveSettings()">Save settings</button></div>'
     + collection
     +'<div class="adminSection"><h3>Reset customer PIN</h3><p class="small">Main admin only. Verify identity: name must match, plus phone or card code. Existing card and history stay, no duplicate. Enter your main admin PIN above first.</p><label>Customer name<input id="aResetName" autocomplete="off"></label><label>Customer phone<input id="aResetPhone" inputmode="tel" autocomplete="off" placeholder="+961 ..."></label><label>Or card code<input id="aResetCardCode" autocomplete="off" placeholder="MTU-..."></label><label><input id="aResetIdentity" type="checkbox" style="width:auto"> I verified this customer identity</label><button class="btn gold" onclick="adminResetPin()">Create temporary PIN</button><div id="adminResetResult"></div></div>'
-    +'<div class="adminSection"><h3>Staff codes</h3><p class="small">Main admin creates a different code for each person and branch.</p><label>Staff name<input id="stName"></label>'
+    +'<div class="adminSection"><h3>Staff codes</h3><p class="small">Main admin creates a different code for each person and branch. Tap <strong>Edit</strong> on a person to change name, branch (for example Kaslik to All branches), role or code, or to deactivate. Deactivated codes cannot stamp or redeem.</p><label>Staff name<input id="stName"></label>'
     +'<label>Branch<select id="stBranch"><option>Kaslik</option><option>Dekwaneh</option><option>Jounieh</option><option>All branches</option></select></label>'
     +'<label>Role<select id="stRole"><option>staff</option><option>branch admin</option><option>main admin</option></select></label>'
     +'<label>Staff code<input id="stCode"></label>'
     +'<button class="btn alt" onclick="addStaff()">Create staff code</button>'
-    +(admin.staff.length?admin.staff.map(x=>'<div class="staffRow"><strong>'+esc(x.name)+'</strong><span class="small">'+esc(x.branch)+' · '+esc(x.role)+'</span></div>').join(''):'<p class="small">No staff codes loaded yet.</p>')
+    +'<div id="staffEditBox"></div>'
+    +(admin.staff.length?admin.staff.map((x,i)=>'<div class="staffRow'+(x.active===false?' inactive':'')+'"><div><strong>'+esc(x.name)+'</strong> <span class="badge'+(x.active===false?' off':'')+'">'+(x.active===false?'Deactivated':'Active')+'</span><br><span class="small">'+esc(x.branch)+' · '+esc(x.role)+'</span></div><div class="staffActions"><button class="btn alt smallBtn" onclick="editStaff('+i+')">Edit</button><button class="btn smallBtn '+(x.active===false?'alt':'danger')+'" onclick="toggleStaffActive('+i+')">'+(x.active===false?'Reactivate':'Deactivate')+'</button></div></div>').join(''):'<p class="small">No staff codes loaded yet. Enter the main admin PIN above and tap Load admin.</p>')
     +'</div>';
   renderBranchQrs();
 }
@@ -461,7 +463,7 @@ async function loadAdmin(){
   admin.stats={customers:DB.customers.length,customersByBranch:byBranch,
     stickers:DB.cards.reduce((a,c)=>a+c.stamps.length,0),
     redeemed:DB.cards.filter(c=>c.status==='redeemed').length};
-  admin.staff=DB.staff.map(s=>({name:s.name,branch:s.branch,role:s.role}));
+  admin.staff=DB.staff.map(s=>({id:s.id||'',name:s.name,branch:s.branch,role:s.role,active:s.active!==false}));
   admin.visits=DB.visits;
   renderAdmin(); msg('Admin loaded for this phone.');
 }
@@ -492,9 +494,78 @@ async function addStaff(){
   }
   if(mainPinHash!==DB.mainPinHash) return msg('Main admin PIN wrong.');
   if(DB.staff.some(s=>s.codeHash===data.codeHash)) return msg('That staff code is already used. Choose a different code.');
+  data.id='S'+Date.now().toString(36).toUpperCase(); data.active=true;
   DB.staff.push(data); save();
-  admin.staff=DB.staff.map(s=>({name:s.name,branch:s.branch,role:s.role}));
+  admin.staff=DB.staff.map(s=>({id:s.id||'',name:s.name,branch:s.branch,role:s.role,active:s.active!==false}));
   renderAdmin(); msg('Staff code created for '+name+' on this phone. Send it privately.');
+}
+
+
+// Edit an existing staff code: name, branch, role, active state, and the code
+// itself if a new one is typed. George created for Kaslik can become
+// All branches here, no delete and recreate.
+let editingStaffId='';
+function branchOptions(sel){return ['Kaslik','Dekwaneh','Jounieh','All branches'].map(b=>'<option'+(b===sel?' selected':'')+'>'+b+'</option>').join('')}
+function roleOptions(sel){return ['staff','branch admin','main admin'].map(r=>'<option'+(r===sel?' selected':'')+'>'+r+'</option>').join('')}
+function editStaff(i){
+  const x=admin.staff[i]; if(!x) return;
+  editingStaffId=x.id||'';
+  $('staffEditBox').innerHTML='<div class="staffEdit"><h3 style="margin:0 0 10px;color:#164923">Edit '+esc(x.name)+'</h3>'
+    +'<label>Staff name<input id="edName" value="'+esc(x.name)+'"></label>'
+    +'<label>Branch<select id="edBranch">'+branchOptions(x.branch)+'</select></label>'
+    +'<label>Role<select id="edRole">'+roleOptions(x.role)+'</select></label>'
+    +'<label>New staff code (leave empty to keep the same code)<input id="edCode" autocomplete="off"></label>'
+    +'<label><input id="edActive" type="checkbox" style="width:auto"'+(x.active===false?'':' checked')+'> Active (untick to deactivate: code cannot stamp or redeem)</label>'
+    +'<button class="btn alt" onclick="saveStaffEdit()">Save changes</button>'
+    +'<button class="btn danger" onclick="cancelStaffEdit()">Cancel</button></div>';
+  $('staffEditBox').scrollIntoView({behavior:'smooth',block:'center'});
+}
+function cancelStaffEdit(){editingStaffId='';const b=$('staffEditBox');if(b)b.innerHTML='';}
+async function saveStaffEdit(){
+  const name=$('edName').value.trim(), newCode=$('edCode').value.trim();
+  if(!name) return msg('Add the staff name.');
+  if(newCode && newCode.length<4) return msg('New staff code must be 4 or more characters, or leave it empty to keep the same code.');
+  const data={id:editingStaffId,name:name,branch:$('edBranch').value,role:$('edRole').value,active:$('edActive').checked};
+  if(newCode) data.newCodeHash=await hash(newCode);
+  await sendStaffUpdate(data,'Saved. '+name+' is now '+data.role+' for '+data.branch+(data.active?'':' (deactivated)')+'.');
+}
+async function toggleStaffActive(i){
+  const x=admin.staff[i]; if(!x) return;
+  const active=x.active===false;
+  if(!active && !confirm('Deactivate '+x.name+'? Their code will stop working for stamping and redeeming until you reactivate it.')) return;
+  await sendStaffUpdate({id:x.id||'',name:x.name,branch:x.branch,role:x.role,active:active},
+    active?x.name+' reactivated. Their code works again.':x.name+' deactivated. Their code no longer works.');
+}
+async function sendStaffUpdate(data,successMsg){
+  const mainPinHash=await mainHashFromForm();
+  if(!mainPinHash) return msg('Enter the main admin PIN above first.');
+  if(LIVE){
+    msg('Saving...');
+    let r;
+    try{ r=await api('updateStaff',Object.assign({mainPinHash:mainPinHash},data)); }
+    catch(e){ return msg('Could not reach the loyalty system. Check the connection and try again.'); }
+    if(!r || !r.ok){
+      if(r && r.error==='unknown_action') return msg('Edit needs the updated Sheet code first: paste the new Code-loyalty.gs in Apps Script, deploy as a new version, then try again. Nothing was changed.');
+      return msg((r && r.message) || 'Something went wrong. Please try again.');
+    }
+    admin.stats=r.stats; admin.staff=r.staff; admin.visits=r.visits;
+    editingStaffId='';
+    renderAdmin(); msg(successMsg);
+    return;
+  }
+  if(mainPinHash!==DB.mainPinHash) return msg('Main admin PIN wrong.');
+  const s=DB.staff.find(x=>(x.id||'')===data.id) || DB.staff.find(x=>x.name===data.name);
+  if(!s) return msg('Staff code not found. Load Admin again and retry.');
+  if(data.newCodeHash){
+    if(DB.staff.some(x=>x!==s && x.codeHash===data.newCodeHash)) return msg('That staff code is already used. Choose a different code.');
+    s.codeHash=data.newCodeHash;
+  }
+  s.name=data.name; s.branch=data.branch; s.role=data.role; s.active=data.active;
+  if(!s.id) s.id='S'+Date.now().toString(36).toUpperCase();
+  save();
+  admin.staff=DB.staff.map(x=>({id:x.id||'',name:x.name,branch:x.branch,role:x.role,active:x.active!==false}));
+  editingStaffId='';
+  renderAdmin(); msg(successMsg);
 }
 
 // Restore the customer card on this phone. In live mode it reloads from the
