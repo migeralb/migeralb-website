@@ -1,4 +1,4 @@
-<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate"><meta http-equiv="Pragma" content="no-cache"><meta http-equiv="Expires" content="0"><!-- loyalty v2026-12-21-stickers-admin -->
+<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate"><meta http-equiv="Pragma" content="no-cache"><meta http-equiv="Expires" content="0"><!-- loyalty v2026-12-21-pin-reset -->
 <title>Meetup Loyalty | Loyalty, with a twist</title><meta name="description" content="Meetup Coffee Shop loyalty. Collect Christmas stickers, complete the card and get a FREE drink. Kaslik, Dekwaneh, Jounieh.">
 <style>
 *{box-sizing:border-box}body{margin:0;font-family:Georgia,'Times New Roman',serif;background:#f7f1e5;color:#241a12}
@@ -38,6 +38,16 @@ input,select{width:100%;padding:13px;margin:6px 0 12px;border:1px solid #d8c6a4;
   <label>Branch<select id="branch"><option>Kaslik</option><option>Dekwaneh</option><option>Jounieh</option></select></label>
   <button class="btn" onclick="register()">Create / find my card</button>
   <p class="small">Already joined? Same phone and PIN brings your card back on any phone. Your card works in every branch.</p>
+  <p class="small"><strong>Forgot your recovery PIN?</strong> Do not create a new card. Ask the branch admin or main admin to verify your name and phone or card code. They will give you a temporary PIN, then set your new PIN below.</p>
+ </div>
+ <div class="card" id="forgotBox">
+  <h2>Set a new recovery PIN</h2>
+  <p class="small">Use the temporary PIN from the branch admin or main admin. It works once and expires in 30 minutes.</p>
+  <label>Phone<input id="forgotPhone" inputmode="tel" autocomplete="tel" placeholder="+961 ..."></label>
+  <label>Temporary PIN<input id="tempPin" type="password" inputmode="numeric"></label>
+  <label>New recovery PIN (4 or more digits)<input id="newPin" type="password" inputmode="numeric"></label>
+  <label>Repeat new PIN<input id="newPin2" type="password" inputmode="numeric"></label>
+  <button class="btn alt" onclick="changePin()">Set new PIN and open my card</button>
  </div>
  <div id="cardBox"></div>
  <div class="card" id="historyBox" style="display:none"><h2>Your loyalty history</h2><div id="history"></div></div>
@@ -53,6 +63,16 @@ input,select{width:100%;padding:13px;margin:6px 0 12px;border:1px solid #d8c6a4;
  <button class="btn" onclick="stamp()">Stamp one visit</button>
  <button class="btn gold" onclick="redeem()">Redeem FREE drink</button>
  <p class="small">Staff code must match the selected branch. Redeeming keeps the full card in history and starts a new card automatically.</p>
+</div>
+<div class="card">
+ <h2>Reset customer PIN</h2>
+ <p class="small">Branch admin or main admin only. Verify the customer identity first: the name must match, plus the phone or card code. The existing card and history stay. Give the temporary PIN only to the customer.</p>
+ <label>Customer name<input id="resetName" autocomplete="off"></label>
+ <label>Customer phone<input id="resetPhone" inputmode="tel" autocomplete="off" placeholder="+961 ..."></label>
+ <label>Or card code<input id="resetCardCode" autocomplete="off" placeholder="MTU-..."></label>
+ <label><input id="resetIdentity" type="checkbox" style="width:auto"> I verified this customer identity</label>
+ <button class="btn gold" onclick="staffResetPin()">Create temporary PIN</button>
+ <div id="staffResetResult"></div>
 </div></section>
 
 <section id="admin" style="display:none"><div class="card">
@@ -123,6 +143,95 @@ async function apiOrMsg(action, data){
 }
 
 function setCustomer(customer, cards){ me = customer; myCards = cards || []; renderCard(); }
+function canonPhone(v){let d=String(v||'').replace(/[^0-9]/g,''); if(d.startsWith('00'))d=d.slice(2); if(d.length===8)d='961'+d; if(d.length===9&&d.startsWith('0'))d='961'+d.slice(1); return d}
+function normName(v){return String(v||'').trim().toLowerCase().replace(/\s+/g,' ')}
+function makeTempPin(){const a=new Uint32Array(1);crypto.getRandomValues(a);return String(100000+(a[0]%900000))}
+function showTempPin(el,tempPin,customerName){el.innerHTML='<div class="msg"><strong>Temporary PIN for '+esc(customerName)+': '+esc(tempPin)+'</strong><br>Give it only to the customer. It works once and expires in 30 minutes. Customer opens My Card, then Set a new recovery PIN.</div>'}
+function promptNewPin(phone,tempPin){
+  $('forgotPhone').value=phone||'';
+  if(tempPin)$('tempPin').value=tempPin;
+  $('forgotBox').scrollIntoView({behavior:'smooth',block:'start'});
+  setTimeout(()=>$('newPin').focus(),350);
+  msg('Temporary PIN accepted. Set your new recovery PIN below to open your existing card.');
+}
+async function changePin(){
+  const phone=$('forgotPhone').value.replace(/[^0-9+]/g,''), temp=$('tempPin').value.trim(), a=$('newPin').value.trim(), b=$('newPin2').value.trim();
+  if(phone.length<7||temp.length<4) return msg('Add your phone and the temporary PIN.');
+  if(a.length<4||a!==b) return msg('New PIN must be 4 or more digits and match.');
+  if(a===temp) return msg('Choose a new PIN different from the temporary PIN.');
+  const tempPinHash=await hash(temp), newPinHash=await hash(a);
+  if(LIVE){
+    msg('Setting your new PIN...');
+    const r=await apiOrMsg('changeCustomerPin',{phone:phone,tempPinHash:tempPinHash,newPinHash:newPinHash});
+    if(!r) return;
+    localStorage.setItem('meetupLoyaltySession',JSON.stringify({phone:phone,pinHash:newPinHash}));
+    $('tempPin').value='';$('newPin').value='';$('newPin2').value='';
+    setCustomer(r.customer,r.cards);
+    msg('New recovery PIN set. Welcome back '+r.customer.name+'. Your existing card and history are here.');
+    return;
+  }
+  const c=DB.customers.find(x=>canonPhone(x.phone)===canonPhone(phone));
+  if(!c) return msg('No card found for this phone yet.');
+  if(!c.tempPinHash||c.tempPinHash!==tempPinHash||!c.tempPinExpires||Date.now()>c.tempPinExpires) return msg('Temporary PIN is wrong or expired. Ask the branch admin or main admin for a new one.');
+  c.pinHash=newPinHash; delete c.tempPinHash; delete c.tempPinExpires; save();
+  localStorage.setItem('meetupLoyaltySession',JSON.stringify({id:c.id}));
+  $('tempPin').value='';$('newPin').value='';$('newPin2').value='';
+  setCustomer(c,DB.cards.filter(x=>x.customer===c.id));
+  msg('New recovery PIN set. Welcome back '+c.name+'. Your existing card and history are here.');
+}
+function findLocalResetCustomer(name,phone,cardCode){
+  let c=null;
+  if(cardCode){const card=DB.cards.find(x=>x.code===cardCode); if(card)c=DB.customers.find(x=>x.id===card.customer);}
+  if(!c&&phone)c=DB.customers.find(x=>canonPhone(x.phone)===canonPhone(phone));
+  if(!c)return {error:'Customer not found. Check the phone or card code.'};
+  if(normName(c.name)!==normName(name))return {error:'Customer name does not match our record. Verify identity again.'};
+  if(phone&&canonPhone(c.phone)!==canonPhone(phone))return {error:'Phone does not match this card. Verify identity again.'};
+  return {customer:c};
+}
+async function staffResetPin(){
+  const name=$('resetName').value.trim(), phone=$('resetPhone').value.replace(/[^0-9+]/g,''), cardCode=$('resetCardCode').value.trim().toUpperCase(), branch=$('sBranch').value, staffCode=$('sCode').value.trim();
+  if(!name||(!phone&&!cardCode)) return msg('Add customer name and phone or card code.');
+  if(!$('resetIdentity').checked) return msg('Verify the customer identity first, then tick the box.');
+  if(!staffCode) return msg('Enter your branch admin or main admin code.');
+  const tempPin=makeTempPin(), tempPinHash=await hash(tempPin);
+  if(LIVE){
+    msg('Creating temporary PIN...');
+    const r=await apiOrMsg('resetCustomerPin',{branch:branch,staffCodeHash:await hash(staffCode),name:name,phone:phone,cardCode:cardCode,identityVerified:true,tempPinHash:tempPinHash});
+    if(!r) return;
+    showTempPin($('staffResetResult'),tempPin,r.customerName);
+    msg('Temporary PIN created for '+r.customerName+'. Existing card kept, no duplicate.');
+    return;
+  }
+  const s=await localStaffOk(); if(!s) return;
+  if(!['branch admin','main admin'].includes(s.role)) return msg('Only a branch admin or main admin can reset a customer PIN.');
+  const found=findLocalResetCustomer(name,phone,cardCode);
+  if(found.error) return msg(found.error);
+  found.customer.tempPinHash=tempPinHash; found.customer.tempPinExpires=Date.now()+30*60*1000; save();
+  showTempPin($('staffResetResult'),tempPin,found.customer.name);
+  msg('Temporary PIN created for '+found.customer.name+'. Existing card kept, no duplicate.');
+}
+async function adminResetPin(){
+  const name=$('aResetName').value.trim(), phone=$('aResetPhone').value.replace(/[^0-9+]/g,''), cardCode=$('aResetCardCode').value.trim().toUpperCase();
+  if(!name||(!phone&&!cardCode)) return msg('Add customer name and phone or card code.');
+  if(!$('aResetIdentity').checked) return msg('Verify the customer identity first, then tick the box.');
+  const mainPinHash=await mainHashFromForm();
+  if(!mainPinHash) return msg('Enter the main admin PIN above first.');
+  const tempPin=makeTempPin(), tempPinHash=await hash(tempPin);
+  if(LIVE){
+    msg('Creating temporary PIN...');
+    const r=await apiOrMsg('resetCustomerPin',{mainPinHash:mainPinHash,name:name,phone:phone,cardCode:cardCode,identityVerified:true,tempPinHash:tempPinHash});
+    if(!r) return;
+    showTempPin($('adminResetResult'),tempPin,r.customerName);
+    msg('Temporary PIN created for '+r.customerName+'. Existing card kept, no duplicate.');
+    return;
+  }
+  if(mainPinHash!==DB.mainPinHash) return msg('Main admin PIN wrong.');
+  const found=findLocalResetCustomer(name,phone,cardCode);
+  if(found.error) return msg(found.error);
+  found.customer.tempPinHash=tempPinHash; found.customer.tempPinExpires=Date.now()+30*60*1000; save();
+  showTempPin($('adminResetResult'),tempPin,found.customer.name);
+  msg('Temporary PIN created for '+found.customer.name+'. Existing card kept, no duplicate.');
+}
 async function register(){
   const name=$('name').value.trim(), phone=$('phone').value.replace(/[^0-9+]/g,''), pin=$('pin').value.trim(), branch=$('branch').value;
   if(!name || phone.length<7 || pin.length<4) return msg('Please add name, phone and a PIN of 4 or more digits.');
@@ -131,13 +240,15 @@ async function register(){
     msg('Opening your card...');
     const r = await apiOrMsg('register', {name:name, phone:phone, branch:branch, pinHash:pinHash});
     if(!r) return;
+    if(r.mustChangePin){ promptNewPin(phone,pin); return; }
     localStorage.setItem('meetupLoyaltySession', JSON.stringify({phone:phone, pinHash:pinHash}));
     setCustomer(r.customer, r.cards);
     msg('Welcome '+r.customer.name+'. Your card is saved and works in every branch.');
     return;
   }
-  let c = DB.customers.find(x=>x.phone===phone);
-  if(c && c.pinHash!==pinHash) return msg('This phone already has a card. Use your recovery PIN.');
+  let c = DB.customers.find(x=>canonPhone(x.phone)===canonPhone(phone));
+  if(c && c.tempPinHash===pinHash && c.tempPinExpires && Date.now()<=c.tempPinExpires){ promptNewPin(phone,pin); return; }
+  if(c && c.pinHash!==pinHash) return msg('This phone already has a card. Do not create a new one. If you forgot the PIN, ask the branch admin or main admin to reset it.');
   if(!c){ c={id:Date.now(),name:name,phone:phone,pinHash:pinHash,branch:branch,since:new Date().toISOString().slice(0,10)}; DB.customers.push(c); newCard(c); }
   save();
   localStorage.setItem('meetupLoyaltySession', JSON.stringify({id:c.id}));
@@ -150,6 +261,7 @@ async function refreshCard(silent){
     const session = JSON.parse(localStorage.getItem('meetupLoyaltySession') || 'null');
     if(!session) return;
     const r = await apiOrMsg('history', {phone:session.phone, pinHash:session.pinHash});
+    if(r&&r.mustChangePin){ promptNewPin(session.phone,''); return; }
     if(r){ setCustomer(r.customer, r.cards); if(!silent) msg('Card updated.'); }
     return;
   }
@@ -304,6 +416,7 @@ async function renderAdmin(){
     +'<p class="small">Plus the FREE drink. Cards already started keep the number they began with.</p>'
     +'<button class="btn gold" onclick="saveSettings()">Save settings</button></div>'
     + collection
+    +'<div class="adminSection"><h3>Reset customer PIN</h3><p class="small">Main admin only. Verify identity: name must match, plus phone or card code. Existing card and history stay, no duplicate. Enter your main admin PIN above first.</p><label>Customer name<input id="aResetName" autocomplete="off"></label><label>Customer phone<input id="aResetPhone" inputmode="tel" autocomplete="off" placeholder="+961 ..."></label><label>Or card code<input id="aResetCardCode" autocomplete="off" placeholder="MTU-..."></label><label><input id="aResetIdentity" type="checkbox" style="width:auto"> I verified this customer identity</label><button class="btn gold" onclick="adminResetPin()">Create temporary PIN</button><div id="adminResetResult"></div></div>'
     +'<div class="adminSection"><h3>Staff codes</h3><p class="small">Main admin creates a different code for each person and branch.</p><label>Staff name<input id="stName"></label>'
     +'<label>Branch<select id="stBranch"><option>Kaslik</option><option>Dekwaneh</option><option>Jounieh</option><option>All branches</option></select></label>'
     +'<label>Role<select id="stRole"><option>staff</option><option>branch admin</option><option>main admin</option></select></label>'
@@ -392,7 +505,8 @@ async function addStaff(){
     if(!session) return;
     if(LIVE && session.phone && session.pinHash){
       const r=await api('history',{phone:session.phone,pinHash:session.pinHash});
-      if(r && r.ok) setCustomer(r.customer,r.cards);
+      if(r && r.ok && r.mustChangePin) promptNewPin(session.phone,'');
+      else if(r && r.ok) setCustomer(r.customer,r.cards);
     }else if(!LIVE && session.id){
       const c=DB.customers.find(x=>x.id===session.id);
       if(c) setCustomer(c,DB.cards.filter(x=>x.customer===c.id));
