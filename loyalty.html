@@ -86,7 +86,7 @@ input,select{width:100%;padding:13px;margin:6px 0 12px;border:1px solid #d8c6a4;
 // Shared backend endpoint. Empty means test mode on this phone only.
 // After the Apps Script web app is deployed, paste its /exec URL here and
 // republish. From then every phone uses the Sheet as the source of truth.
-const CONFIG = { backendUrl: "" };
+const CONFIG = { backendUrl: "https://script.google.com/macros/s/AKfycbw7W7pw0LSmQqBGq0Bu24ZHT7X4cGTsAlQoY-ngeeO3iLgWt2okGHUqkickQIzzGidXng/exec" };
 const LIVE = !!CONFIG.backendUrl;
 const $ = id => document.getElementById(id);
 const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -96,7 +96,7 @@ const save = () => localStorage.setItem('meetupLoyalty', JSON.stringify(DB));
 let me = null, myCards = [], admin = {mainSet:null, visits:DB.visits, stats:null, staff:[], mainPinHash:''};
 
 $('modeBanner').innerHTML = LIVE
-  ? '<div class="banner live">Connected for all branches. Your card stays in sync on every phone.</div>'
+  ? ''
   : '<div class="banner test">Test mode on this phone only. Not yet connected for all branches.</div>';
 
 async function hash(s){const b=await crypto.subtle.digest('SHA-256',new TextEncoder().encode('meetup:'+s));return [...new Uint8Array(b)].map(x=>x.toString(16).padStart(2,'0')).join('')}
