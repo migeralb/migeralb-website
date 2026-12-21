@@ -6,7 +6,7 @@
 .banner{border-radius:14px;padding:11px 14px;margin:0 0 12px;text-align:center;font-weight:bold;font-size:15px}
 .banner.test{background:#f3dfae;color:#5c3d05;border:1px solid #c9962e}
 .banner.live{background:#164923;color:#fff8ea}
-.tabs{display:flex;gap:8px;background:#efe4d0;padding:6px;border-radius:999px}.tabs button{flex:1;border:0;padding:12px;border-radius:999px;background:transparent;font:inherit;font-weight:bold;cursor:pointer}
+.tabs{display:none}body.staffMode .tabs{display:flex;gap:8px;background:#efe4d0;padding:6px;border-radius:999px}.tabs button{flex:1;border:0;padding:12px;border-radius:999px;background:transparent;font:inherit;font-weight:bold;cursor:pointer}
 .tabs button.on{background:#6d1423;color:#fff}.card{background:#fffaf0;border:1px solid #e4d5ba;border-radius:24px;padding:20px;margin:16px 0;box-shadow:0 8px 24px rgba(80,50,10,.08)}
 .loyal{position:relative;overflow:hidden;background:#fff8ea;padding:22px 20px 18px}.loyal:before{content:"";position:absolute;left:-86px;top:-86px;width:162px;height:162px;border-radius:50%;background:#164923}
 .loyal:after{content:"";position:absolute;right:-104px;bottom:-122px;width:190px;height:190px;border-radius:50%;background:#164923}
@@ -27,7 +27,7 @@ input,select{width:100%;padding:13px;margin:6px 0 12px;border:1px solid #d8c6a4;
 </style></head><body><div class="wrap">
 <header><strong>meetup Coffee Shop</strong><div class="small">Kaslik · Dekwaneh · Jounieh</div></header>
 <div id="modeBanner"></div>
-<nav class="tabs"><button id="t-my" class="on" onclick="tab('my')">My Card</button><button id="t-staff" onclick="tab('staff')">Staff Stamp</button><button id="t-admin" onclick="tab('admin')">Admin</button></nav>
+<nav class="tabs" id="tabs" aria-label="Loyalty sections"><button id="t-my" class="on" onclick="tab('my')">My Card</button><button id="t-staff" onclick="tab('staff')">Staff Stamp</button><button id="t-admin" onclick="tab('admin')">Admin</button></nav>
 <div id="msg"></div>
 
 <section id="my">
@@ -36,7 +36,7 @@ input,select{width:100%;padding:13px;margin:6px 0 12px;border:1px solid #d8c6a4;
   <label>Your name<input id="name" autocomplete="name"></label>
   <label>Phone<input id="phone" inputmode="tel" autocomplete="tel" placeholder="+961 ..."></label>
   <label>Recovery PIN (choose 4 or more digits, to find your card again)<input id="pin" type="password" inputmode="numeric"></label>
-  <label>Branch<select id="branch"><option>Kaslik</option><option>Dekwaneh</option><option>Jounieh</option></select></label>
+  <label id="branchLabel">Branch<select id="branch"><option>Kaslik</option><option>Dekwaneh</option><option>Jounieh</option></select></label>
   <button class="btn" onclick="register()">Create / find my card</button>
   <p class="small">Already joined? Same phone and PIN brings your card back on any phone. Your card works in every branch.</p>
   <p class="small"><strong>Forgot your recovery PIN?</strong> Do not create a new card. Ask the branch admin or main admin to verify your name and phone or card code. They will give you a temporary PIN, then set your new PIN below.</p>
@@ -103,11 +103,29 @@ $('modeBanner').innerHTML = LIVE
 
 async function hash(s){const b=await crypto.subtle.digest('SHA-256',new TextEncoder().encode('meetup:'+s));return [...new Uint8Array(b)].map(x=>x.toString(16).padStart(2,'0')).join('')}
 function msg(t){$('msg').innerHTML='<div class="msg">'+esc(t)+'</div>';window.scrollTo({top:0,behavior:'smooth'})}
-function tab(t){['my','staff','admin'].forEach(x=>{$('t-'+x).classList.toggle('on',x===t);$(x).style.display=x===t?'block':'none'});if(t==='admin')renderAdmin()}
+function tab(t){if(!STAFF_MODE)t='my';['my','staff','admin'].forEach(x=>{$('t-'+x).classList.toggle('on',x===t);$(x).style.display=x===t?'block':'none'});if(t==='admin')renderAdmin()}
 function fmtDate(s){if(!s)return '';const p=String(s).slice(0,10).split('-');if(p.length!==3)return esc(s);const months=['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];return (+p[2])+' '+months[(+p[1])-1]+' '+p[0]}
 const qp = new URLSearchParams(location.search);
-if(qp.get('branch') && ['Kaslik','Dekwaneh','Jounieh'].includes(qp.get('branch'))){$('branch').value=qp.get('branch');$('branchLine').textContent='Welcome to Meetup '+qp.get('branch')+'. Register and your card is ready.'}
+// Customer view is the default, including every branch QR (?branch=Kaslik etc.):
+// no tabs, only My Card registration and the customer's own card/history.
+// Staff and Admin live behind a separate team link: ?staff=1 (opens Staff Stamp)
+// or ?admin=1 (opens Admin). A customer card QR (?card=MTU-...) also opens the
+// staff view with the code filled in, because only staff scan that QR.
+// Hiding tabs is presentation only; every staff/admin action still needs its
+// code/PIN, which the shared backend checks on the server.
+const STAFF_MODE = qp.get('staff')==='1' || qp.get('admin')==='1' || !!qp.get('card');
+if(STAFF_MODE)document.body.classList.add('staffMode');
+const branchParam = qp.get('branch');
+if(branchParam && ['Kaslik','Dekwaneh','Jounieh'].includes(branchParam)){
+  $('branch').value=branchParam;
+  $('sBranch').value=branchParam;
+  $('branchLine').textContent='Welcome to Meetup '+branchParam+'. Register and your card is ready.';
+  if(!STAFF_MODE)$('branchLabel').style.display='none';
+}
 if(qp.get('card')){$('cCode').value=qp.get('card');tab('staff')}
+else if(qp.get('admin')==='1')tab('admin');
+else if(qp.get('staff')==='1')tab('staff');
+else tab('my');
 
 // One request id per user action. If a POST response cannot be read and the
 // JSONP fallback repeats the call, the server returns the first result for
@@ -458,7 +476,7 @@ function renderBranchQrs(){
     let count='';
     if(byBranch) count='<br>'+(byBranch[b]||0)+' customers joined at '+b;
     else if(!LIVE) count='<br>'+DB.customers.filter(c=>c.branch===b).length+' customers joined at '+b+' on this phone';
-    return '<div class="branchCard"><h3>Meetup '+b+'</h3><img class="qr" alt="'+b+' QR" src="'+qrUrl('https://www.migeralb.com/loyalty.html?v=20261221b&branch='+b)+'"><div class="small">Scan, register, collect stickers, get a FREE drink.'+count+'</div><div class="small"><span class="dot">●</span> sip <span class="dot">●</span> eat <span class="dot">●</span> work <span class="dot">●</span> meet</div></div>';
+    return '<div class="branchCard"><h3>Meetup '+b+'</h3><img class="qr" alt="'+b+' QR" src="'+qrUrl('https://www.migeralb.com/loyalty.html?branch='+b)+'"><div class="small">Scan, register, collect stickers, get a FREE drink.'+count+'</div><div class="small"><span class="dot">●</span> sip <span class="dot">●</span> eat <span class="dot">●</span> work <span class="dot">●</span> meet</div></div>';
   }).join('');
 }
 async function renderAdmin(){
