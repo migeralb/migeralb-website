@@ -299,8 +299,8 @@ document.querySelectorAll(".reveal").forEach(function(el){io.observe(el);});
 (function(){
   try{
     var q=new URLSearchParams(location.search);
+    if(window.__migeraProfileViewSent)return;window.__migeraProfileViewSent=true;
     var d={
-      sheet:'ProfileViews',
       timestamp:new Date().toISOString(),
       page:location.pathname,
       referrer:document.referrer||'',
@@ -308,7 +308,8 @@ document.querySelectorAll(".reveal").forEach(function(el){io.observe(el);});
       utm_medium:q.get('utm_medium')||'',
       utm_campaign:q.get('utm_campaign')||'',
       utm_term:q.get('utm_term')||'',
-      utm_content:q.get('utm_content')||''
+      utm_content:q.get('utm_content')||'',
+      sheet:'ProfileViews'
     };
     var url='https://script.google.com/macros/s/AKfycbyDuyXQ2Mm5pr6fOlXB5tnt-Cz364wSnobOkaKNWFPmYMFuE9CZ6pHd7k8qu_hGh0WN/exec';
     var body=JSON.stringify(d);
