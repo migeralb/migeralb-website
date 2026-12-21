@@ -60,6 +60,25 @@ em{font-style:normal}
 .hero-content,.re-hero-content,.page-hero-sm{max-width:100%;box-sizing:border-box;overflow-wrap:break-word}
 .hero-content p{max-width:min(520px,100%)}
 @media(max-width:860px){.hero-card{border-left:none}}
+/* Selected clients: rows start at right, arrow at right pointing left */
+.clients-sectors{text-align:right !important;direction:rtl}
+.clients-sectors details{text-align:right}
+.clients-sectors summary{direction:rtl;text-align:right;list-style-position:outside;letter-spacing:0 !important;cursor:pointer}
+.clients-sectors summary::marker{color:#9C8A76}
+.clients-sectors .client-tag{text-align:right;direction:ltr;unicode-bidi:isolate}
+/* Numbers LTR inside RTL */
+.stat-n,.re-stat-n,.hero-stat-n,.meetup-stat-n{direction:ltr;unicode-bidi:isolate}
+a[href*='instagram.com']{direction:ltr;unicode-bidi:isolate}
+.ltr-num{direction:ltr;unicode-bidi:isolate;display:inline-block}
+a[href^="https://wa.me"],a[href^="mailto:"]{unicode-bidi:isolate}
+/* Mobile nav robust RTL */
+.navbar{overflow:visible}
+.hamburger{position:relative;z-index:1002;min-width:44px;min-height:44px;align-items:center;justify-content:center}
+@media(max-width:768px){
+ .nav-menu{visibility:hidden;opacity:0;pointer-events:none;max-height:calc(100dvh - var(--nav-h));overflow-y:auto;z-index:1001}
+ .nav-menu.open{transform:translateY(0);visibility:visible;opacity:1;pointer-events:auto}
+ .nav-menu .nav-link{padding:6px 12px}
+}
 </style></head>
 <body>
 <header class="navbar" id="navbar">
@@ -69,17 +88,17 @@ em{font-style:normal}
 <a class="nav-link" href="index.html">الرئيسية</a>
 <a class="nav-link active" href="services.html">الاستشارات</a>
 <a class="nav-link" href="realestate.html">حلول عقارية</a>
-<a class="nav-link" href="../meetup.html">ميت أب</a>
+<a class="nav-link" href="meetup.html">ميت أب</a>
 <a class="nav-link" href="../cafe-audit.html">تشخيص الكافيه</a>
 <a class="nav-link btn-nav" href="index.html#contact">تواصل معنا</a>
-<a class="nav-link" href="https://www.migeralb.com/services.html" hreflang="en" lang="ar">English</a>
+<a class="nav-link" href="https://www.migeralb.com/services.html" hreflang="en" lang="en">English</a>
 </nav>
 </header>
 <div class="page-hero-sm">
 <div class="section-label">الاستشارات والإدارة</div>
 <h1>المبيعات نازلة؟<br/>ابدأ بالتشخيص.</h1>
 <p>معظم أصحاب المقاهي يطلبون مبيعات أعلى. نتفق معهم ونبدأ من هناك. تساعد ميجيرا المقاهي القائمة في السعودية على إعادة الزبائن أكثر، ثم تصلح تسريبات الكلفة والهدر والتشغيل التي تأكل الربح. عمل عملي على الأرض، لا نظريات.</p>
-<p style="margin-top:1.2rem"><a class="btn-gold" href="../cafe-audit.html">اطلب تشخيص الكافيه</a> <a class="btn-gold" href="https://wa.me/966569522777?text=Hello%20MIGERA%2C%20I%20want%20a%20cafe%20consultation%20in%20Saudi%20Arabia" rel="noopener" target="_blank">واتساب السعودية</a></p>
+<p style="margin-top:1.2rem"><a class="btn-gold" href="../cafe-audit.html">اطلب تشخيص الكافيه</a> <a class="btn-gold" href="https://wa.me/966569522777?text=%D9%85%D8%B1%D8%AD%D8%A8%D8%A7%D9%8B%20%D9%85%D9%8A%D8%AC%D9%8A%D8%B1%D8%A7%D8%8C%20%D8%A3%D8%B1%D9%8A%D8%AF%20%D8%A7%D8%B3%D8%AA%D8%B4%D8%A7%D8%B1%D8%A9%20%D9%83%D8%A7%D9%81%D9%8A%D9%87%20%D9%81%D9%8A%20%D8%A7%D9%84%D8%B3%D8%B9%D9%88%D8%AF%D9%8A%D8%A9" rel="noopener" target="_blank">واتساب السعودية</a></p>
 <p style="margin-top:1rem;font-size:.95rem">أكثر من 20 سنة في تشغيل المقاهي. مدير منطقة في ستاربكس في لبنان والكويت. نما برينسز كوفي من 20 إلى 41 فرعاً، وانخفضت المصاريف التشغيلية بنحو 12%. مقرنا جدة ونغطي السعودية كلها، وتضاف كلفة السفر خارج جدة والرياض.</p>
 </div>
 <section class="section">
@@ -99,7 +118,7 @@ em{font-style:normal}
 <div class="cta-band-inner reveal">
 <h2>أخبرنا ماذا يحدث في مقهاك</h2>
 <p>أرسل مدينتك وعدد الفروع وأكبر مشكلة الآن. نرد بالخطوة الأولى الصحيحة، تشخيص أو سبرنت أو تدريب. في لبنان يستقبل شريكنا جورج الطلبات ويتابع معك.</p>
-<a class="btn-gold" href="../cafe-audit.html">اطلب التشخيص</a> <a class="btn-gold" href="https://wa.me/966569522777?text=Hello%20MIGERA%2C%20I%20want%20a%20cafe%20consultation%20in%20Saudi%20Arabia" rel="noopener" target="_blank">واتساب السعودية</a> <a class="btn-gold" href="https://wa.me/96176460846" rel="noopener" target="_blank">واتساب لبنان</a>
+<a class="btn-gold" href="../cafe-audit.html">اطلب التشخيص</a> <a class="btn-gold" href="https://wa.me/966569522777?text=%D9%85%D8%B1%D8%AD%D8%A8%D8%A7%D9%8B%20%D9%85%D9%8A%D8%AC%D9%8A%D8%B1%D8%A7%D8%8C%20%D8%A3%D8%B1%D9%8A%D8%AF%20%D8%A7%D8%B3%D8%AA%D8%B4%D8%A7%D8%B1%D8%A9%20%D9%83%D8%A7%D9%81%D9%8A%D9%87%20%D9%81%D9%8A%20%D8%A7%D9%84%D8%B3%D8%B9%D9%88%D8%AF%D9%8A%D8%A9" rel="noopener" target="_blank">واتساب السعودية</a> <a class="btn-gold" href="https://wa.me/96176460846" rel="noopener" target="_blank">واتساب لبنان</a>
 </div>
 </div>
 </section>
@@ -113,7 +132,7 @@ em{font-style:normal}
 </div>
 <div class="footer-nav">
 <div class="fn-col"><div class="fn-head">الشركة</div><a href="index.html#about">من نحن</a><a href="services.html">الاستشارات</a><a href="realestate.html">حلول عقارية</a></div>
-<div class="fn-col"><div class="fn-head">ميت أب</div><a href="../meetup.html">العلامة</a><a href="../meetup.html#franchise-form">الفرانشايز</a></div>
+<div class="fn-col"><div class="fn-head">ميت أب</div><a href="meetup.html">العلامة</a><a href="meetup.html#franchise-form">الفرانشايز</a></div>
 <div class="fn-col"><div class="fn-head">تواصل</div><a href="index.html#contact">أرسل الطلب</a><a href="https://www.instagram.com/migera.lb" target="_blank">إنستغرام</a><a href="mailto:info@migeralb.com">راسلنا</a></div>
 </div>
 </div>

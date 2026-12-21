@@ -85,6 +85,25 @@ em{font-style:normal}
 .hero-content,.re-hero-content,.page-hero-sm{max-width:100%;box-sizing:border-box;overflow-wrap:break-word}
 .hero-content p{max-width:min(520px,100%)}
 @media(max-width:860px){.hero-card{border-left:none}}
+/* Selected clients: rows start at right, arrow at right pointing left */
+.clients-sectors{text-align:right !important;direction:rtl}
+.clients-sectors details{text-align:right}
+.clients-sectors summary{direction:rtl;text-align:right;list-style-position:outside;letter-spacing:0 !important;cursor:pointer}
+.clients-sectors summary::marker{color:#9C8A76}
+.clients-sectors .client-tag{text-align:right;direction:ltr;unicode-bidi:isolate}
+/* Numbers LTR inside RTL */
+.stat-n,.re-stat-n,.hero-stat-n,.meetup-stat-n{direction:ltr;unicode-bidi:isolate}
+a[href*='instagram.com']{direction:ltr;unicode-bidi:isolate}
+.ltr-num{direction:ltr;unicode-bidi:isolate;display:inline-block}
+a[href^="https://wa.me"],a[href^="mailto:"]{unicode-bidi:isolate}
+/* Mobile nav robust RTL */
+.navbar{overflow:visible}
+.hamburger{position:relative;z-index:1002;min-width:44px;min-height:44px;align-items:center;justify-content:center}
+@media(max-width:768px){
+ .nav-menu{visibility:hidden;opacity:0;pointer-events:none;max-height:calc(100dvh - var(--nav-h));overflow-y:auto;z-index:1001}
+ .nav-menu.open{transform:translateY(0);visibility:visible;opacity:1;pointer-events:auto}
+ .nav-menu .nav-link{padding:6px 12px}
+}
 </style></head>
 <body>
 <header class="navbar" id="navbar">
@@ -98,10 +117,10 @@ em{font-style:normal}
 <a class="nav-link active" href="index.html">الرئيسية</a>
 <a class="nav-link" href="services.html">الاستشارات</a>
 <a class="nav-link" href="realestate.html">حلول عقارية</a>
-<a class="nav-link" href="../meetup.html">ميت أب</a>
+<a class="nav-link" href="meetup.html">ميت أب</a>
 <a class="nav-link" href="../cafe-audit.html">تشخيص الكافيه</a>
 <a class="nav-link btn-nav" href="index.html#contact">تواصل معنا</a>
-<a class="nav-link" href="https://www.migeralb.com/" hreflang="en" lang="ar">English</a>
+<a class="nav-link" href="https://www.migeralb.com/" hreflang="en" lang="en">English</a>
 </nav>
 </header>
 <!-- HERO -->
@@ -128,7 +147,7 @@ em{font-style:normal}
 <div class="hc-label">حلول عقارية</div>
 <div class="hc-sub">جورجيا · تبليسي وباتومي</div>
 </a>
-<a class="hero-card" href="../meetup.html">
+<a class="hero-card" href="meetup.html">
 <div class="hc-icon">✦</div>
 <div class="hc-label">ميت أب</div>
 <div class="hc-sub">كافيه · فرانشايز</div>
@@ -173,19 +192,19 @@ em{font-style:normal}
 </div>
 <div class="strip-stats reveal">
 <div class="stat-box">
-<div class="stat-n">20+</div>
+<div class="stat-n" dir="ltr">20+</div>
 <div class="stat-l">سنة خبرة</div>
 </div>
 <div class="stat-box">
-<div class="stat-n">20→41</div>
+<div class="stat-n" dir="ltr">20→41</div>
 <div class="stat-l">فرعاً نما في برينسز كوفي</div>
 </div>
 <div class="stat-box gold-bg">
-<div class="stat-n">2</div>
+<div class="stat-n" dir="ltr">2</div>
 <div class="stat-l">دول نعمل فيها</div>
 </div>
 <div class="stat-box">
-<div class="stat-n">3</div>
+<div class="stat-n" dir="ltr">3</div>
 <div class="stat-l">مجالات عمل</div>
 </div>
 </div>
@@ -216,7 +235,7 @@ em{font-style:normal}
 <div class="pillar-num">03</div>
 <h3>ميت أب كوفي شوب</h3>
 <p>ميت أب علامة كافيه لبنانية لها جمهور وفي في ثلاثة مواقع. ندعو الآن شركاء فرانشايز لنقل ميت أب إلى أسواق جديدة في لبنان والخليج وخارجهما.</p>
-<a class="pillar-link" href="../meetup.html">استفسار فرانشايز ←</a>
+<a class="pillar-link" href="meetup.html">استفسار فرانشايز ←</a>
 </div>
 </div>
 </div>
@@ -290,7 +309,7 @@ em{font-style:normal}
 <select name="budget">
 <option value="">اختر من فضلك</option>
 <option>أقل من 100 ألف دولار</option>
-<option>$100K – $200K</option>
+<option>من 100 إلى 200 ألف دولار</option>
 <option>$200K – $500K</option>
 <option>$500K – $1M</option>
 <option>أكثر من مليون دولار</option>
@@ -377,8 +396,8 @@ em{font-style:normal}
 </div>
 <div class="fn-col">
 <div class="fn-head">ميت أب</div>
-<a href="../meetup.html">العلامة</a>
-<a href="../meetup.html#franchise-form">الفرانشايز</a>
+<a href="meetup.html">العلامة</a>
+<a href="meetup.html#franchise-form">الفرانشايز</a>
 </div>
 <div class="fn-col">
 <div class="fn-head">تواصل</div>
