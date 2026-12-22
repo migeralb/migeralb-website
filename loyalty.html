@@ -1,4 +1,4 @@
-<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate"><meta http-equiv="Pragma" content="no-cache"><meta http-equiv="Expires" content="0"><!-- loyalty v2026-12-22-standalone-home-button --><meta name="theme-color" content="#164923"><meta name="mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-title" content="Meetup Loyalty"><meta name="apple-mobile-web-app-status-bar-style" content="default"><script>window.__LOYALTY_VERSION__='2026-12-22-standalone-home-button';(function(){var q=new URLSearchParams(location.search);var via=q.get('via')==='clean';q.delete('via');var pathMode=/\/loyalty\/(admin|staff)\/?$/.exec(location.pathname);var mode=q.get('admin')==='1'?'admin':((q.get('staff')==='1'||q.get('card'))?'staff':(pathMode?pathMode[1]:null));window.__LOYALTY_MODE__=mode;q.delete('staff');q.delete('admin');if(!q.get('v'))q.set('v',window.__LOYALTY_VERSION__);var target=mode?'/loyalty/'+mode+'/':'/loyalty/';if(q.toString())target+='?'+q.toString();if(via){history.replaceState(null,'',target)}else if(location.pathname.endsWith('/loyalty.html')){location.replace(target)}})();</script><link rel="manifest" href="/loyalty.webmanifest"><link rel="apple-touch-icon" href="/loyalty-icon.svg">
+<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate"><meta http-equiv="Pragma" content="no-cache"><meta http-equiv="Expires" content="0"><!-- loyalty v2026-12-22-auto-refresh-stamp --><meta name="theme-color" content="#164923"><meta name="mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-title" content="Meetup Loyalty"><meta name="apple-mobile-web-app-status-bar-style" content="default"><script>window.__LOYALTY_VERSION__='2026-12-22-auto-refresh-stamp';(function(){var q=new URLSearchParams(location.search);var via=q.get('via')==='clean';q.delete('via');var pathMode=/\/loyalty\/(admin|staff)\/?$/.exec(location.pathname);var mode=q.get('admin')==='1'?'admin':((q.get('staff')==='1'||q.get('card'))?'staff':(pathMode?pathMode[1]:null));window.__LOYALTY_MODE__=mode;q.delete('staff');q.delete('admin');if(!q.get('v'))q.set('v',window.__LOYALTY_VERSION__);var target=mode?'/loyalty/'+mode+'/':'/loyalty/';if(q.toString())target+='?'+q.toString();if(via){history.replaceState(null,'',target)}else if(location.pathname.endsWith('/loyalty.html')){location.replace(target)}})();</script><link rel="manifest" href="/loyalty.webmanifest"><link rel="apple-touch-icon" href="/loyalty-icon.svg">
 <title>Meetup Loyalty | Loyalty, with a twist</title><meta name="description" content="Meetup Coffee Shop loyalty. Collect Christmas stickers, complete the card and get a FREE drink. Kaslik, Dekwaneh, Jounieh.">
 <style>
 *{box-sizing:border-box}body{margin:0;font-family:Georgia,'Times New Roman',serif;background:#f7f1e5;color:#241a12}
@@ -23,7 +23,7 @@ input,select{width:100%;padding:13px;margin:6px 0 12px;border:1px solid #d8c6a4;
 .small{font-size:14px;color:#6b5a44}.msg{padding:12px;border-radius:12px;background:#eef5e9;margin:10px 0}.hist{border-top:1px solid #e4d5ba;padding:10px 0}
 .statsGrid{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin:14px 0}.stat{background:#fffdf7;border:1px solid #e4d5ba;border-radius:18px;padding:16px}.stat b{display:block;font-size:34px;color:#6d1423;line-height:1}.stat span{color:#6b5a44;font-size:15px}.adminSection{background:#fffdf7;border:1px solid #e4d5ba;border-radius:20px;padding:18px;margin:14px 0}.adminSection h3{margin:0 0 10px;color:#164923}.collectionGrid{display:grid;grid-template-columns:repeat(3,1fr);gap:12px;text-align:center}.collectionGrid img{width:100%;aspect-ratio:1;object-fit:cover;border-radius:50%;border:2px dashed #b7a27c;background:#fff}.collectionGrid .small{margin-top:5px}.branchCard{background:#fffdf7;border:1px solid #e4d5ba;border-radius:20px;padding:16px}.branchCard h3{color:#164923;margin:4px 0}.staffRow{display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px;padding:10px 0;border-top:1px solid #e4d5ba}.staffRow.inactive{opacity:.55}.staffActions{display:flex;gap:8px;flex-wrap:wrap}.btn.smallBtn{width:auto;padding:9px 16px;margin:0;font-size:14px}.btn.danger{background:#8a8a8a}.badge{display:inline-block;padding:2px 9px;border-radius:999px;background:#e8ddc8;color:#6b5a44;font-size:12px;font-weight:bold}.badge.off{background:#6d1423;color:#fff}.staffEdit{border:2px solid #164923;border-radius:16px;padding:14px;margin:12px 0;background:#fff}.rangeRow{display:flex;align-items:center;gap:12px}.rangeRow output{font-size:28px;font-weight:bold;color:#6d1423;min-width:34px;text-align:center}input[type=range]{accent-color:#6d1423}
 .consent{display:flex;gap:10px;align-items:flex-start;background:#fffdf7;border:1px solid #e4d5ba;border-radius:14px;padding:12px;margin:8px 0 12px}.consent input{width:22px;height:22px;flex:0 0 auto;margin:2px 0 0;accent-color:#164923}.modalBack{display:none;position:fixed;inset:0;background:rgba(36,26,18,.62);z-index:50;padding:18px;align-items:flex-end;justify-content:center}.modalBack.open{display:flex}.modal{background:#fffaf0;border-radius:24px;max-width:560px;width:100%;max-height:88vh;overflow:auto;padding:22px;box-shadow:0 18px 50px rgba(0,0,0,.28)}.modal h2{color:#164923;margin-top:0}.modal ol{padding-left:24px;line-height:1.55}.modal li{margin:8px 0}.shareIcon{display:inline-flex;align-items:center;justify-content:center;width:30px;height:30px;border:2px solid #164923;border-radius:8px;color:#164923;font-weight:bold;vertical-align:middle}.customerRow{border-top:1px solid #e4d5ba;padding:12px 0}.customerRow .actions{display:flex;gap:8px;flex-wrap:wrap;margin-top:8px}.waBtn{display:inline-block;background:#164923;color:#fff;text-decoration:none;border-radius:999px;padding:9px 16px;font-weight:bold}.badge.yes{background:#164923;color:#fff}.scanBox{display:none;margin:10px 0}.scanFrame{position:relative;border-radius:18px;overflow:hidden;background:#111}.scanFrame video{width:100%;display:block;aspect-ratio:4/3;object-fit:cover}.scanTarget{position:absolute;inset:16% 18%;border:3px solid #f2980d;border-radius:18px;box-shadow:0 0 0 999px rgba(0,0,0,.28)}.walletPreview{margin:12px 0}.walletPreview img{width:100%;border-radius:18px;border:1px solid #e4d5ba;display:block}
-body:not(.staffMode) header,body:not(.staffMode) footer{display:none}body:not(.staffMode) .wrap{padding-top:8px}#forgotBox{display:none}body.showForgot #forgotBox{display:block}body:not(.staffMode) #historyBox{display:none!important}.belowCard{display:flex;gap:10px;align-items:center}.belowCard .btn{flex:1}body.standalone .homeScreenBtn{display:none!important}body.standalone .belowCard{justify-content:flex-end}@media(display-mode:standalone){.homeScreenBtn{display:none!important}.belowCard{justify-content:flex-end}}
+.toast{position:fixed;left:50%;bottom:22px;transform:translate(-50%,16px);background:#164923;color:#fff8ea;padding:12px 22px;border-radius:999px;font-weight:bold;font-size:16px;opacity:0;pointer-events:none;transition:opacity .3s,transform .3s;z-index:60;box-shadow:0 10px 30px rgba(0,0,0,.28);white-space:nowrap}.toast.show{opacity:1;transform:translate(-50%,0)}body:not(.staffMode) header,body:not(.staffMode) footer{display:none}body:not(.staffMode) .wrap{padding-top:8px}#forgotBox{display:none}body.showForgot #forgotBox{display:block}body:not(.staffMode) #historyBox{display:none!important}.belowCard{display:flex;gap:10px;align-items:center}.belowCard .btn{flex:1}body.standalone .homeScreenBtn{display:none!important}body.standalone .belowCard{justify-content:flex-end}@media(display-mode:standalone){.homeScreenBtn{display:none!important}.belowCard{justify-content:flex-end}}
 @media(max-width:520px){.logo{width:106px}.head{gap:16px}.head .intro{padding-left:30px;max-width:calc(100% - 128px)}.head h1{font-size:20px}.head p{font-size:15px;max-width:205px}}
 </style></head><body><div class="wrap">
 <header><strong>meetup Coffee Shop</strong><div class="small">Kaslik · Dekwaneh · Jounieh</div></header>
@@ -140,7 +140,10 @@ function requestId(){return Date.now().toString(36)+Math.random().toString(36).s
 async function api(action, data){
   const payload = Object.assign({action:action, requestId:requestId()}, data || {});
   try{
-    const res = await fetch(CONFIG.backendUrl, {method:'POST', headers:{'Content-Type':'text/plain;charset=utf-8'}, body:JSON.stringify(payload)});
+    const ctl = ('AbortController' in window) ? new AbortController() : null;
+    const killer = ctl ? setTimeout(()=>ctl.abort(), 12000) : null;
+    const res = await fetch(CONFIG.backendUrl, {method:'POST', headers:{'Content-Type':'text/plain;charset=utf-8'}, body:JSON.stringify(payload), signal: ctl ? ctl.signal : undefined});
+    if(killer) clearTimeout(killer);
     const text = await res.text();
     return JSON.parse(text);
   }catch(e){
@@ -168,8 +171,13 @@ async function apiOrMsg(action, data){
   }catch(e){ msg('Could not reach the loyalty system. Check the connection and try again.'); return null; }
 }
 
-function setCustomer(customer, cards){ me = customer; myCards = cards || []; document.body.classList.add('hasCard'); document.body.classList.remove('showForgot'); try{localStorage.setItem('meetupLoyaltyCardCache',JSON.stringify({customer:me,cards:myCards,at:Date.now()}))}catch(e){} renderCard(); }
-function switchCustomer(){try{localStorage.removeItem('meetupLoyaltySession');localStorage.removeItem('meetupLoyaltyCardCache')}catch(e){} me=null;myCards=[];document.body.classList.remove('hasCard','showForgot');$('cardBox').innerHTML='';$('historyBox').style.display='none';msg('Enter your phone to open your card.');window.scrollTo({top:0,behavior:'smooth'})}
+let lastCardSig='';
+function cardSig(c,cards){try{return JSON.stringify([c,cards])}catch(e){return ''}}
+function totalStamps(cards){return (cards||[]).reduce((n,x)=>n+((x.stamps||[]).length),0)}
+function redeemedCount(cards){return (cards||[]).filter(x=>x.status==='redeemed').length}
+function showToast(t){let el=$('loyaltyToast');if(!el){el=document.createElement('div');el.id='loyaltyToast';el.className='toast';document.body.appendChild(el)}el.textContent=t;el.classList.add('show');clearTimeout(el._t);el._t=setTimeout(()=>el.classList.remove('show'),3500)}
+function setCustomer(customer, cards){ me = customer; myCards = cards || []; lastCardSig = cardSig(me,myCards); document.body.classList.add('hasCard'); document.body.classList.remove('showForgot'); try{localStorage.setItem('meetupLoyaltyCardCache',JSON.stringify({customer:me,cards:myCards,at:Date.now()}))}catch(e){} renderCard(); }
+function switchCustomer(){try{localStorage.removeItem('meetupLoyaltySession');localStorage.removeItem('meetupLoyaltyCardCache')}catch(e){} me=null;myCards=[];lastCardSig='';document.body.classList.remove('hasCard','showForgot');$('cardBox').innerHTML='';$('historyBox').style.display='none';msg('Enter your phone to open your card.');window.scrollTo({top:0,behavior:'smooth'})}
 let deferredInstall=null;window.addEventListener('beforeinstallprompt',e=>{e.preventDefault();deferredInstall=e});
 // Opened from the Home Screen icon (standalone): the Add to Home Screen
 // button is pointless there, so it is not rendered at all. In a normal
@@ -323,19 +331,40 @@ async function setMarketingOptIn(optIn){
  }
  msg(optIn?'Thank you. WhatsApp loyalty reminders and offers are on.':'WhatsApp marketing is off. Your loyalty card still works.');
 }
-async function refreshCard(silent){
-  if(!me) return;
-  if(LIVE){
-    const session = JSON.parse(localStorage.getItem('meetupLoyaltySession') || 'null');
-    if(!session) return;
-    const r = await apiOrMsg('history', {phone:session.phone, pinHash:session.pinHash});
-    if(r&&r.mustChangePin){ promptNewPin(session.phone,''); return; }
-    if(r){ setCustomer(r.customer, r.cards); if(!silent) msg('Card updated.'); }
-    return;
-  }
-  myCards = DB.cards.filter(x=>x.customer===me.id);
-  renderCard();
-  if(!silent) msg('Card updated.');
+let refreshInFlight=false, lastRefreshStart=0;
+async function refreshCard(silent, force){
+  if(!me || refreshInFlight) return;
+  const now=Date.now();
+  if(silent && !force && now-lastRefreshStart<1200) return; // focus+visibility fire together
+  refreshInFlight=true; lastRefreshStart=now;
+  try{
+    if(LIVE){
+      const session = JSON.parse(localStorage.getItem('meetupLoyaltySession') || 'null');
+      if(!session || !session.phone) return;
+      let r=null;
+      try{ r = await api('history', {phone:session.phone, pinHash:session.pinHash||''}); }
+      catch(e){ if(!silent) msg('Could not reach the loyalty system. Check the connection and try again.'); return; }
+      if(r&&r.mustChangePin){ promptNewPin(session.phone,''); return; }
+      if(r && r.ok){
+        // Re-render only when something actually changed, so polling never
+        // flickers the card or reloads the QR while the customer watches.
+        if(cardSig(r.customer,r.cards)!==lastCardSig){
+          const beforeStamps=totalStamps(myCards), beforeRedeemed=redeemedCount(myCards), hadCard=!!lastCardSig;
+          setCustomer(r.customer, r.cards);
+          const afterStamps=totalStamps(myCards);
+          if(hadCard && afterStamps>beforeStamps) showToast(afterStamps-beforeStamps>1?'New stickers added.':'New sticker added.');
+          else if(hadCard && redeemedCount(myCards)>beforeRedeemed) showToast('FREE drink redeemed. New card started.');
+        }
+        if(!silent) msg('Card updated.');
+      } else if(!silent){
+        msg((r && r.message) || 'Something went wrong. Please try again.');
+      }
+      return;
+    }
+    myCards = DB.cards.filter(x=>x.customer===me.id);
+    renderCard();
+    if(!silent) msg('Card updated.');
+  }finally{ refreshInFlight=false; }
 }
 function newCard(c){
   const code='MTU-'+Math.random().toString(36).slice(2,8).toUpperCase();
@@ -845,8 +874,35 @@ async function sendStaffUpdate(data,successMsg){
 
 // Restore the customer card on this phone. In live mode it reloads from the
 // shared system, so stamps made on a staff phone appear here.
-document.addEventListener('visibilitychange',()=>{if(!document.hidden){checkLoyaltyVersion();if(me)refreshCard(true)}});
-window.addEventListener('focus',()=>{if(me)refreshCard(true)});
+// Auto-refresh: while the customer card is on screen (Home Screen icon at
+// the counter), poll the shared system so a staff stamp appears by itself,
+// no manual refresh. Fast polling for 3 minutes after open/resume, then
+// slower; paused while hidden. Resume/focus/pageshow/online refresh at once.
+let fastPollUntil=Date.now()+3*60*1000, pollTimer=null;
+function schedulePoll(){
+  clearTimeout(pollTimer);
+  if(STAFF_MODE) return;
+  const delay = Date.now()<fastPollUntil ? 2500 : 15000;
+  pollTimer=setTimeout(async()=>{
+    if(me && !document.hidden) await refreshCard(true);
+    schedulePoll();
+  }, delay);
+}
+let lastWake=0;
+function wakeRefresh(){
+  const now=Date.now();
+  fastPollUntil=now+3*60*1000;
+  checkLoyaltyVersion();
+  if(me && now-lastWake>800) refreshCard(true,true); // resume refreshes at once
+  lastWake=now;
+  schedulePoll();
+}
+document.addEventListener('visibilitychange',()=>{if(!document.hidden)wakeRefresh()});
+window.addEventListener('focus',wakeRefresh);
+window.addEventListener('pageshow',wakeRefresh);
+window.addEventListener('online',wakeRefresh);
+document.addEventListener('resume',wakeRefresh);
+schedulePoll();
 // Home Screen copies can resume from cache. Check the published version
 // (first bytes only) on open and on resume; reload once if a newer page is
 // live, keeping the clean customer/staff/admin path and parameters.
