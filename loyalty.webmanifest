@@ -3,7 +3,7 @@
   "short_name": "Meetup",
   "description": "Meetup Coffee Shop loyalty card",
   "id": "/loyalty/",
-  "start_url": "/loyalty/?v=2026-12-22-staff-clear-code",
+  "start_url": "/loyalty/?v=2026-12-22-staff-code-eye",
   "scope": "/loyalty/",
   "display": "standalone",
   "background_color": "#f7f1e5",
