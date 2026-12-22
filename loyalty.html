@@ -1,4 +1,4 @@
-<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate"><meta http-equiv="Pragma" content="no-cache"><meta http-equiv="Expires" content="0"><!-- loyalty v2026-12-22-home-marketing --><meta name="theme-color" content="#164923"><meta name="mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-title" content="Meetup Loyalty"><meta name="apple-mobile-web-app-status-bar-style" content="default"><link rel="manifest" href="loyalty.webmanifest"><link rel="apple-touch-icon" href="loyalty-icon.svg">
+<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate"><meta http-equiv="Pragma" content="no-cache"><meta http-equiv="Expires" content="0"><!-- loyalty v2026-12-22-lebanese-phone-merge --><meta name="theme-color" content="#164923"><meta name="mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-title" content="Meetup Loyalty"><meta name="apple-mobile-web-app-status-bar-style" content="default"><link rel="manifest" href="loyalty.webmanifest"><link rel="apple-touch-icon" href="loyalty-icon.svg">
 <title>Meetup Loyalty | Loyalty, with a twist</title><meta name="description" content="Meetup Coffee Shop loyalty. Collect Christmas stickers, complete the card and get a FREE drink. Kaslik, Dekwaneh, Jounieh.">
 <style>
 *{box-sizing:border-box}body{margin:0;font-family:Georgia,'Times New Roman',serif;background:#f7f1e5;color:#241a12}
@@ -34,18 +34,18 @@ input,select{width:100%;padding:13px;margin:6px 0 12px;border:1px solid #d8c6a4;
  <div class="card" id="reg">
   <h2>Join Meetup Loyalty</h2><p id="branchLine" class="small"></p>
   <label>Your name<input id="name" autocomplete="name"></label>
-  <label>Phone<input id="phone" inputmode="tel" autocomplete="tel" placeholder="+961 ..."></label>
+  <label>Lebanese mobile phone<input id="phone" inputmode="tel" autocomplete="tel" placeholder="03 123456 or 71 123456"></label><p class="small">8 digits only: 03, 70, 71, 76, 78, 79 or 81, then 6 digits. You can also write +961 before it.</p>
   <label>Recovery PIN (choose 4 or more digits, to find your card again)<input id="pin" type="password" inputmode="numeric"></label>
   <label id="branchLabel">Branch<select id="branch"><option>Kaslik</option><option>Dekwaneh</option><option>Jounieh</option></select></label>
   <label class="consent"><input id="marketingOptIn" type="checkbox"><span><strong>Yes, Meetup may message me on WhatsApp</strong> with loyalty reminders, sticker updates and offers. Optional. Leave unticked if you do not want marketing messages. You can change this later on your card.</span></label>
   <button class="btn" onclick="register()">Create / find my card</button>
-  <p class="small">Already joined? Same phone and PIN brings your card back on any phone. Your card works in every branch.</p>
+  <p class="small">Already joined? Same phone and PIN brings your card back on any phone. Your card works in every branch. If your card was made with a wrong number, ask the branch admin or main admin to correct it. Do not create another card.</p>
   <p class="small"><strong>Forgot your recovery PIN?</strong> Do not create a new card. Ask the branch admin or main admin to verify your name and phone or card code. They will give you a temporary PIN, then set your new PIN below.</p>
  </div>
  <div class="card" id="forgotBox">
   <h2>Set a new recovery PIN</h2>
   <p class="small">Use the temporary PIN from the branch admin or main admin. It works once and expires in 30 minutes.</p>
-  <label>Phone<input id="forgotPhone" inputmode="tel" autocomplete="tel" placeholder="+961 ..."></label>
+  <label>Phone<input id="forgotPhone" inputmode="tel" autocomplete="tel" placeholder="03 123456 or 71 123456"></label>
   <label>Temporary PIN<input id="tempPin" type="password" inputmode="numeric"></label>
   <label>New recovery PIN (4 or more digits)<input id="newPin" type="password" inputmode="numeric"></label>
   <label>Repeat new PIN<input id="newPin2" type="password" inputmode="numeric"></label>
@@ -71,7 +71,7 @@ input,select{width:100%;padding:13px;margin:6px 0 12px;border:1px solid #d8c6a4;
  <h2>Reset customer PIN</h2>
  <p class="small">Branch admin or main admin only. Verify the customer identity first: the name must match, plus the phone or card code. The existing card and history stay. Give the temporary PIN only to the customer.</p>
  <label>Customer name<input id="resetName" autocomplete="off"></label>
- <label>Customer phone<input id="resetPhone" inputmode="tel" autocomplete="off" placeholder="+961 ..."></label>
+ <label>Customer phone<input id="resetPhone" inputmode="tel" autocomplete="off" placeholder="03 123456 or 71 123456"></label>
  <label>Or card code<input id="resetCardCode" autocomplete="off" placeholder="MTU-..."></label>
  <label><input id="resetIdentity" type="checkbox" style="width:auto"> I verified this customer identity</label>
  <button class="btn gold" onclick="staffResetPin()">Create temporary PIN</button>
@@ -187,7 +187,9 @@ async function addHomeScreen(){
  else html='<ol><li>Open your browser menu.</li><li>Choose <strong>Install app</strong>, <strong>Add to Home screen</strong>, or <strong>Create shortcut</strong>.</li><li>Confirm with <strong>Add</strong> or <strong>Install</strong>.</li></ol>';
  $('homeHelp').innerHTML=html;$('homeModal').classList.add('open');
 }
-function canonPhone(v){let d=String(v||'').replace(/[^0-9]/g,''); if(d.startsWith('00'))d=d.slice(2); if(d.length===8)d='961'+d; if(d.length===9&&d.startsWith('0'))d='961'+d.slice(1); return d}
+function normalizeLebaneseMobile(v){let d=String(v||'').replace(/[^0-9]/g,''); if(d.startsWith('00961'))d=d.slice(2); let n=''; if(d.startsWith('961')&&(d.length===10||d.length===11)){n=d.slice(3); if(n.length===8&&n.startsWith('0'))n=n.slice(1)} else if(d.length===8){n=d.startsWith('0')?d.slice(1):d} else if(d.length===9&&d.startsWith('0')){n=d.slice(1)} else if(d.length===7){n=d} return (/^3[0-9]{6}$/.test(n)||/^(70|71|76|78|79|81)[0-9]{6}$/.test(n))?'+961'+n:''}
+const LEBANESE_PHONE_MSG='Enter a Lebanese mobile number with 8 digits: 03, 70, 71, 76, 78, 79 or 81, then 6 digits. Example: 03 123456 or 71 123456.';
+function canonPhone(v){const n=normalizeLebaneseMobile(v); if(n)return n.replace(/[^0-9]/g,''); let d=String(v||'').replace(/[^0-9]/g,''); if(d.startsWith('00'))d=d.slice(2); if(d.length===8)d='961'+d; if(d.length===9&&d.startsWith('0'))d='961'+d.slice(1); return d}
 function normName(v){return String(v||'').trim().toLowerCase().replace(/\s+/g,' ')}
 function makeTempPin(){const a=new Uint32Array(1);crypto.getRandomValues(a);return String(100000+(a[0]%900000))}
 function showTempPin(el,tempPin,customerName){el.innerHTML='<div class="msg"><strong>Temporary PIN for '+esc(customerName)+': '+esc(tempPin)+'</strong><br>Give it only to the customer. It works once and expires in 30 minutes. Customer opens My Card, then Set a new recovery PIN.</div>'}
@@ -277,8 +279,9 @@ async function adminResetPin(){
   msg('Temporary PIN created for '+found.customer.name+'. Existing card kept, no duplicate.');
 }
 async function register(){
-  const name=$('name').value.trim(), phone=$('phone').value.replace(/[^0-9+]/g,''), pin=$('pin').value.trim(), branch=$('branch').value, marketingOptIn=$('marketingOptIn').checked;
-  if(!name || phone.length<7 || pin.length<4) return msg('Please add name, phone and a PIN of 4 or more digits.');
+  const name=$('name').value.trim(), rawPhone=$('phone').value, phone=normalizeLebaneseMobile(rawPhone), pin=$('pin').value.trim(), branch=$('branch').value, marketingOptIn=$('marketingOptIn').checked;
+  if(!name || pin.length<4) return msg('Please add your name and a PIN of 4 or more digits.');
+  if(!phone) return msg(LEBANESE_PHONE_MSG+' If your existing card has a wrong number, ask the branch admin or main admin to correct it instead of creating a new card.');
   const pinHash = await hash(pin);
   if(LIVE){
     msg('Opening your card...');
@@ -331,7 +334,7 @@ function newCard(c){
   const card={code:code,customer:c.id,visits:DB.visits,stamps:[],status:'current',collection:'Christmas 2026',started:new Date().toISOString().slice(0,10),redeemed:''};
   DB.cards.push(card); return card;
 }
-function currentCard(){ return myCards.find(x=>x.status==='current'); }
+function currentCard(){ return myCards.filter(x=>x.status==='current').sort((a,b)=>(b.stamps.length-a.stamps.length)||String(a.started||'').localeCompare(String(b.started||'')))[0]; }
 function qrUrl(text,size){return 'https://api.qrserver.com/v1/create-qr-code/?size='+(size||300)+'x'+(size||300)+'&margin=8&data='+encodeURIComponent(text)}
 function renderCard(){
   if(!me) return;
@@ -527,10 +530,10 @@ function daysSince(dateStr){
 function localAdminCustomers(){
  return DB.customers.map(c=>{
   const cards=DB.cards.filter(x=>x.customer===c.id);
-  const current=cards.find(x=>x.status==='current')||cards[cards.length-1]||{stamps:[],visits:DB.visits,code:''};
+  const current=cards.filter(x=>x.status==='current').sort((a,b)=>b.stamps.length-a.stamps.length)[0]||cards[cards.length-1]||{stamps:[],visits:DB.visits,code:''};
   let last='';
   cards.forEach(x=>{(x.stamps||[]).forEach(st=>{if(st.date&&st.date>last)last=st.date});if(x.redeemed&&x.redeemed>last)last=x.redeemed});
-  return {name:c.name,phone:c.phone,branch:c.branch,since:c.since,marketingOptIn:!!c.marketingOptIn,lastVisit:last,currentStickers:(current.stamps||[]).length,visits:current.visits||DB.visits,totalStickers:cards.reduce((a,x)=>a+(x.stamps||[]).length,0),cardCode:current.code||''};
+  return {id:c.id,name:c.name,phone:c.phone,phoneValid:!!normalizeLebaneseMobile(c.phone),branch:c.branch,since:c.since,marketingOptIn:!!c.marketingOptIn,lastVisit:last,currentStickers:(current.stamps||[]).length,visits:current.visits||DB.visits,totalStickers:cards.reduce((a,x)=>a+(x.stamps||[]).length,0),cardCode:current.code||'',cardCount:cards.length,currentCardCodes:cards.filter(x=>x.status==='current').map(x=>x.code)};
  });
 }
 function whatsappMotivation(c){
@@ -553,14 +556,101 @@ function inactiveCustomersHtml(){
   +'</select></label>'
   +'<p class="small">'+rows.length+' inactive customer(s), '+opted+' with WhatsApp consent.</p>';
  if(!rows.length)html+='<p class="small">No customers inactive for '+days+' days or more.</p>';
- html+=rows.map(c=>'<div class="customerRow"><strong>'+esc(c.name)+'</strong> <span class="badge'+(c.marketingOptIn?' yes':' off')+'">'+(c.marketingOptIn?'WhatsApp yes':'WhatsApp no')+'</span><br>'
+ html+=rows.map(c=>'<div class="customerRow"><strong>'+esc(c.name)+'</strong> <span class="badge'+(c.marketingOptIn?' yes':' off')+'">'+(c.marketingOptIn?'WhatsApp yes':'WhatsApp no')+'</span>'+(c.phoneValid===false?' <span class="badge off">Phone needs correction</span>':'')+'<br>'
   +'<span class="small">'+esc(c.phone)+' · joined '+esc(c.branch)+' '+fmtDate(c.since)+'<br>'
   +(c.lastVisit?'Last visit '+fmtDate(c.lastVisit)+' ('+c.daysAgo+' days ago)':'No sticker visit yet, joined '+c.daysAgo+' days ago')
   +' · current card '+(c.currentStickers||0)+'/'+(c.visits||7)+' stickers · total '+(c.totalStickers||0)+' stickers</span>'
-  +(c.marketingOptIn?'<div class="actions"><a class="waBtn" target="_blank" rel="noopener" href="'+whatsappMotivation(c)+'">WhatsApp motivate</a></div>':'')
+  +'<div class="actions">'+(c.marketingOptIn&&c.phoneValid!==false?'<a class="waBtn" target="_blank" rel="noopener" href="'+whatsappMotivation(c)+'">WhatsApp motivate</a>':'')+(c.id?'<button class="btn alt smallBtn" onclick="editCustomerPhoneById(\''+esc(c.id)+'\')">Edit phone</button>':'')+'</div>'
   +'</div>').join('');
  return html+'</div>';
 }
+
+function customerPhoneHtml(){
+ if(admin.customers===null)return '<div class="adminSection" id="customerPhoneSection"><h3>Edit customer phone / merge duplicates</h3><p class="small">'+(admin.stats?'This needs the updated Apps Script deployed as a new version. Until then, customer phones cannot be edited from the shared Sheet.':'Enter the main admin PIN above and tap Load admin first.')+'</p></div>';
+ if(admin.customers.some(c=>!c.id))return '<div class="adminSection" id="customerPhoneSection"><h3>Edit customer phone / merge duplicates</h3><p class="small">This needs the updated Apps Script deployed as a new version. Paste the new Code-loyalty.gs, deploy a new version, then Load admin again. Until then nothing here can change a customer phone.</p></div>';
+ const rows=admin.customers.slice().sort((a,b)=>String(a.name).localeCompare(String(b.name)));
+ let html='<div class="adminSection" id="customerPhoneSection"><h3>Edit customer phone / merge duplicates</h3>'
+  +'<p class="small">Main admin only. Choose the customer whose number is wrong, enter the correct Lebanese mobile, and save. Card, stickers and history stay. <strong>Two cards for the same person:</strong> first correct one card to the real number, then edit the second card to that same number and confirm the merge. Every card and sticker moves into the kept record, redeemed history stays, and extra current stickers carry to the next card. Nothing is merged without your confirmation.</p>'
+  +'<label>Search customer<input id="phoneCustomerSearch" autocomplete="off" placeholder="Name, phone or card code" oninput="filterCustomerPhoneOptions()"></label>'
+  +'<label>Customer to correct<select id="phoneCustomerId">'
+  +rows.map(c=>'<option value="'+esc(c.id||'')+'" data-search="'+esc((c.name+' '+c.phone+' '+(c.cardCode||'')+' '+c.branch).toLowerCase())+'">'+esc(c.name)+' · '+esc(c.phone)+(c.phoneValid===false?' · PHONE NEEDS CORRECTION':'')+' · '+esc(c.branch)+' · '+(c.currentStickers||0)+'/'+(c.visits||7)+' stickers · '+(c.cardCount||0)+' card(s)'+(c.cardCode?' · '+esc(c.cardCode):'')+'</option>').join('')
+  +'</select></label>'
+  +'<label>Correct Lebanese mobile<input id="phoneCustomerNew" inputmode="tel" autocomplete="off" placeholder="03 123456 or 71 123456"></label>'
+  +'<p class="small">8 digits: 03, 70, 71, 76, 78, 79 or 81, then 6 digits. +961 is accepted and saved in one standard form.</p>'
+  +'<label><input id="phoneCustomerIdentity" type="checkbox" style="width:auto"> I verified this customer and the correct number</label>'
+  +'<button class="btn alt" onclick="saveCustomerPhone()">Save corrected phone</button><div id="customerPhoneResult"></div></div>';
+ return html;
+}
+function filterCustomerPhoneOptions(){
+ const q=($('phoneCustomerSearch').value||'').trim().toLowerCase(), sel=$('phoneCustomerId');
+ let firstVisible='';
+ [...sel.options].forEach(o=>{const show=!q||o.dataset.search.includes(q); o.hidden=!show; if(show&&!firstVisible)firstVisible=o.value});
+ if(firstVisible&&sel.selectedOptions[0]&&sel.selectedOptions[0].hidden)sel.value=firstVisible;
+}
+function editCustomerPhoneById(id){
+ const sel=$('phoneCustomerId'); if(!sel)return;
+ sel.value=id;
+ const section=$('customerPhoneSection'); if(section)section.scrollIntoView({behavior:'smooth',block:'start'});
+ const input=$('phoneCustomerNew'); if(input)setTimeout(()=>input.focus(),350);
+}
+async function saveCustomerPhone(){
+ const customerId=$('phoneCustomerId').value, newPhone=normalizeLebaneseMobile($('phoneCustomerNew').value);
+ const source=(admin.customers||[]).find(c=>String(c.id)===String(customerId));
+ if(!source)return msg('Choose the customer first. Load Admin again and retry.');
+ if(!newPhone)return msg(LEBANESE_PHONE_MSG);
+ if(!$('phoneCustomerIdentity').checked)return msg('Verify the customer and the correct number first, then tick the box.');
+ const target=(admin.customers||[]).find(c=>String(c.id)!==String(customerId)&&canonPhone(c.phone)===canonPhone(newPhone));
+ let confirmMerge=false;
+ if(target){
+  confirmMerge=confirm('Merge duplicates?\n\n'+newPhone+' already belongs to '+target.name+' ('+target.phone+', '+(target.currentStickers||0)+' current stickers, '+(target.totalStickers||0)+' total).\n\nMove every card and sticker from '+source.name+' ('+source.phone+', '+(source.currentStickers||0)+' current stickers, '+(source.totalStickers||0)+' total) into '+target.name+'?\n\nRedeemed history is kept. Extra current stickers carry to the next card. The kept record PIN stays. This cannot be undone from the page.');
+  if(!confirmMerge)return msg('Merge cancelled. Nothing was changed.');
+ }else if(!confirm('Change '+source.name+' phone from '+source.phone+' to '+newPhone+'? Card, stickers and history stay.'))return;
+ const mainPinHash=await mainHashFromForm();
+ if(!mainPinHash)return msg('Enter the main admin PIN above first.');
+ if(LIVE){
+  msg(target?'Merging duplicates...':'Saving corrected phone...');
+  let r;
+  try{r=await api('updateCustomerPhone',{mainPinHash:mainPinHash,customerId:customerId,newPhone:newPhone,identityVerified:true,confirmMerge:confirmMerge})}
+  catch(e){return msg('Could not reach the loyalty system. Check the connection and try again.')}
+  if(!r||!r.ok){
+   if(r&&r.error==='unknown_action')return msg('Phone edit needs the updated Sheet code first: paste the new Code-loyalty.gs in Apps Script, deploy as a new version, then try again. Nothing was changed.');
+   return msg((r&&r.message)||'Something went wrong. Please try again.');
+  }
+  admin.stats=r.stats; admin.staff=r.staff; admin.visits=r.visits; admin.customers=Array.isArray(r.customers)?r.customers:null;
+  renderAdmin(); msg((r.phoneUpdate&&r.phoneUpdate.message)||'Customer phone saved.');
+  return;
+ }
+ if(mainPinHash!==DB.mainPinHash)return msg('Main admin PIN wrong.');
+ const localSource=DB.customers.find(c=>String(c.id)===String(customerId));
+ const localTarget=DB.customers.find(c=>String(c.id)!==String(customerId)&&canonPhone(c.phone)===canonPhone(newPhone));
+ if(!localSource)return msg('Customer not found. Load Admin again and retry.');
+ if(!localTarget){
+  localSource.phone=newPhone; save(); admin.customers=localAdminCustomers(); renderAdmin();
+  msg('Phone corrected for '+localSource.name+' to '+newPhone+'. Card, stickers and history did not change.'); return;
+ }
+ const sourceCards=DB.cards.filter(c=>c.customer===localSource.id);
+ const stickersMoved=sourceCards.reduce((a,c)=>a+c.stamps.length,0);
+ if(localSource.since&&(!localTarget.since||localSource.since<localTarget.since))localTarget.since=localSource.since;
+ if(!localTarget.marketingOptIn&&localSource.marketingOptIn)localTarget.marketingOptIn=true;
+ localTarget.phone=newPhone; delete localTarget.tempPinHash; delete localTarget.tempPinExpires;
+ DB.cards.filter(c=>c.customer===localSource.id&&c.status!=='current').forEach(c=>c.customer=localTarget.id);
+ const currentCards=DB.cards.filter(c=>(c.customer===localTarget.id||c.customer===localSource.id)&&c.status==='current')
+  .sort((a,b)=>((a.customer===localTarget.id?0:1)-(b.customer===localTarget.id?0:1))||String(a.started||'').localeCompare(String(b.started||'')));
+ const allStamps=[]; currentCards.forEach(c=>c.stamps.forEach(st=>allStamps.push(st)));
+ allStamps.sort((a,b)=>String(a.date||'').localeCompare(String(b.date||'')));
+ const visits=Math.max(DB.visits,...currentCards.map(c=>c.visits||0));
+ const chunks=[]; for(let i=0;i<allStamps.length;i+=visits)chunks.push(allStamps.slice(i,i+visits)); if(!chunks.length)chunks.push([]);
+ const deleteCodes=[];
+ currentCards.forEach((card,index)=>{
+  if(index<chunks.length){card.customer=localTarget.id;card.visits=visits;card.status='current';card.redeemed='';card.stamps=chunks[index].map((st,pos)=>Object.assign({},st,{sticker:STICKERS[pos%STICKERS.length][0]}))}
+  else deleteCodes.push(card.code);
+ });
+ DB.cards=DB.cards.filter(c=>!deleteCodes.includes(c.code));
+ DB.customers=DB.customers.filter(c=>c.id!==localSource.id);
+ save(); admin.customers=localAdminCustomers(); renderAdmin();
+ msg('Merged into '+localTarget.name+' on '+newPhone+'. '+sourceCards.length+' card(s) and '+stickersMoved+' sticker(s) moved, redeemed history kept.');
+}
+
 async function renderAdmin(){
   renderBranchQrs();
   if(LIVE && admin.mainSet===null){
@@ -590,12 +680,13 @@ async function renderAdmin(){
   $('adminBox').innerHTML=stats
     +'<div class="adminSection"><h3>Main admin</h3><label>Main admin PIN<input id="mp" type="password" inputmode="numeric"></label>'
     +'<button class="btn" onclick="loadAdmin()">Load admin</button></div>'
+    + customerPhoneHtml()
     + inactiveCustomersHtml()
     +'<div class="adminSection"><h3>Card settings</h3><label>Visits to complete a card</label><div class="rangeRow"><input id="visits" type="range" min="3" max="12" value="'+admin.visits+'" oninput="document.getElementById(\'visitsOut\').textContent=this.value"><output id="visitsOut">'+admin.visits+'</output></div>'
     +'<p class="small">Plus the FREE drink. Cards already started keep the number they began with.</p>'
     +'<button class="btn gold" onclick="saveSettings()">Save settings</button></div>'
     + collection
-    +'<div class="adminSection"><h3>Reset customer PIN</h3><p class="small">Main admin only. Verify identity: name must match, plus phone or card code. Existing card and history stay, no duplicate. Enter your main admin PIN above first.</p><label>Customer name<input id="aResetName" autocomplete="off"></label><label>Customer phone<input id="aResetPhone" inputmode="tel" autocomplete="off" placeholder="+961 ..."></label><label>Or card code<input id="aResetCardCode" autocomplete="off" placeholder="MTU-..."></label><label><input id="aResetIdentity" type="checkbox" style="width:auto"> I verified this customer identity</label><button class="btn gold" onclick="adminResetPin()">Create temporary PIN</button><div id="adminResetResult"></div></div>'
+    +'<div class="adminSection"><h3>Reset customer PIN</h3><p class="small">Main admin only. Verify identity: name must match, plus phone or card code. Existing card and history stay, no duplicate. Enter your main admin PIN above first.</p><label>Customer name<input id="aResetName" autocomplete="off"></label><label>Customer phone<input id="aResetPhone" inputmode="tel" autocomplete="off" placeholder="03 123456 or 71 123456"></label><label>Or card code<input id="aResetCardCode" autocomplete="off" placeholder="MTU-..."></label><label><input id="aResetIdentity" type="checkbox" style="width:auto"> I verified this customer identity</label><button class="btn gold" onclick="adminResetPin()">Create temporary PIN</button><div id="adminResetResult"></div></div>'
     +'<div class="adminSection"><h3>Staff codes</h3><p class="small">Main admin creates a different code for each person and branch. Tap <strong>Edit</strong> on a person to change name, branch (for example Kaslik to All branches), role or code, or to deactivate. Deactivated codes cannot stamp or redeem.</p><label>Staff name<input id="stName"></label>'
     +'<label>Branch<select id="stBranch"><option>Kaslik</option><option>Dekwaneh</option><option>Jounieh</option><option>All branches</option></select></label>'
     +'<label>Role<select id="stRole"><option>staff</option><option>branch admin</option><option>main admin</option></select></label>'
@@ -666,7 +757,7 @@ async function addStaff(){
   if(LIVE){
     const r=await apiOrMsg('addStaff',Object.assign({mainPinHash:mainPinHash},data));
     if(!r) return;
-    admin.stats=r.stats; admin.staff=r.staff; admin.visits=r.visits;
+    admin.stats=r.stats; admin.staff=r.staff; admin.visits=r.visits; admin.customers=Array.isArray(r.customers)?r.customers:admin.customers;
     renderAdmin(); msg('Staff code created for '+name+'. Send it privately. It works on any staff phone for '+data.branch+'.');
     return;
   }
@@ -726,7 +817,7 @@ async function sendStaffUpdate(data,successMsg){
       if(r && r.error==='unknown_action') return msg('Edit needs the updated Sheet code first: paste the new Code-loyalty.gs in Apps Script, deploy as a new version, then try again. Nothing was changed.');
       return msg((r && r.message) || 'Something went wrong. Please try again.');
     }
-    admin.stats=r.stats; admin.staff=r.staff; admin.visits=r.visits;
+    admin.stats=r.stats; admin.staff=r.staff; admin.visits=r.visits; admin.customers=Array.isArray(r.customers)?r.customers:admin.customers;
     editingStaffId='';
     renderAdmin(); msg(successMsg);
     return;
