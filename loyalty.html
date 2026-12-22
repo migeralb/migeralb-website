@@ -1,4 +1,4 @@
-<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate"><meta http-equiv="Pragma" content="no-cache"><meta http-equiv="Expires" content="0"><!-- loyalty v2026-12-22-home-icon-png --><meta name="theme-color" content="#164923"><meta name="mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-title" content="Meetup Loyalty"><meta name="apple-mobile-web-app-status-bar-style" content="default"><script>window.__LOYALTY_VERSION__='2026-12-22-home-icon-png';(function(){var q=new URLSearchParams(location.search);var via=q.get('via')==='clean';q.delete('via');var pathMode=/\/loyalty\/(admin|staff)\/?$/.exec(location.pathname);var mode=q.get('admin')==='1'?'admin':((q.get('staff')==='1'||q.get('card'))?'staff':(pathMode?pathMode[1]:null));window.__LOYALTY_MODE__=mode;q.delete('staff');q.delete('admin');if(!q.get('v'))q.set('v',window.__LOYALTY_VERSION__);var target=mode?'/loyalty/'+mode+'/':'/loyalty/';if(q.toString())target+='?'+q.toString();if(via){history.replaceState(null,'',target)}else if(location.pathname.endsWith('/loyalty.html')){location.replace(target)}})();</script><link rel="manifest" href="/loyalty.webmanifest?v=2026-12-22-home-icon-png"><link rel="apple-touch-icon" sizes="180x180" href="https://lh3.googleusercontent.com/d/1gzSQtCzXAE5pEqZ9Fp-Krl2LrhToPivx=w180"><link rel="apple-touch-icon" sizes="167x167" href="https://lh3.googleusercontent.com/d/1gzSQtCzXAE5pEqZ9Fp-Krl2LrhToPivx=w167"><link rel="apple-touch-icon" sizes="152x152" href="https://lh3.googleusercontent.com/d/1gzSQtCzXAE5pEqZ9Fp-Krl2LrhToPivx=w152"><link rel="apple-touch-icon" sizes="120x120" href="https://lh3.googleusercontent.com/d/1gzSQtCzXAE5pEqZ9Fp-Krl2LrhToPivx=w120"><link rel="icon" type="image/png" sizes="192x192" href="https://lh3.googleusercontent.com/d/1gzSQtCzXAE5pEqZ9Fp-Krl2LrhToPivx=w192"><link rel="icon" type="image/svg+xml" href="/loyalty-icon.svg">
+<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate"><meta http-equiv="Pragma" content="no-cache"><meta http-equiv="Expires" content="0"><!-- loyalty v2026-12-22-staff-clear-code --><meta name="theme-color" content="#164923"><meta name="mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-title" content="Meetup Loyalty"><meta name="apple-mobile-web-app-status-bar-style" content="default"><script>window.__LOYALTY_VERSION__='2026-12-22-staff-clear-code';(function(){var q=new URLSearchParams(location.search);var via=q.get('via')==='clean';q.delete('via');var pathMode=/\/loyalty\/(admin|staff)\/?$/.exec(location.pathname);var mode=q.get('admin')==='1'?'admin':((q.get('staff')==='1'||q.get('card'))?'staff':(pathMode?pathMode[1]:null));window.__LOYALTY_MODE__=mode;q.delete('staff');q.delete('admin');if(!q.get('v'))q.set('v',window.__LOYALTY_VERSION__);var target=mode?'/loyalty/'+mode+'/':'/loyalty/';if(q.toString())target+='?'+q.toString();if(via){history.replaceState(null,'',target)}else if(location.pathname.endsWith('/loyalty.html')){location.replace(target)}})();</script><link rel="manifest" href="/loyalty.webmanifest?v=2026-12-22-staff-clear-code"><link rel="apple-touch-icon" sizes="180x180" href="https://lh3.googleusercontent.com/d/1gzSQtCzXAE5pEqZ9Fp-Krl2LrhToPivx=w180"><link rel="apple-touch-icon" sizes="167x167" href="https://lh3.googleusercontent.com/d/1gzSQtCzXAE5pEqZ9Fp-Krl2LrhToPivx=w167"><link rel="apple-touch-icon" sizes="152x152" href="https://lh3.googleusercontent.com/d/1gzSQtCzXAE5pEqZ9Fp-Krl2LrhToPivx=w152"><link rel="apple-touch-icon" sizes="120x120" href="https://lh3.googleusercontent.com/d/1gzSQtCzXAE5pEqZ9Fp-Krl2LrhToPivx=w120"><link rel="icon" type="image/png" sizes="192x192" href="https://lh3.googleusercontent.com/d/1gzSQtCzXAE5pEqZ9Fp-Krl2LrhToPivx=w192"><link rel="icon" type="image/svg+xml" href="/loyalty-icon.svg">
 <title>Meetup Loyalty | Loyalty, with a twist</title><meta name="description" content="Meetup Coffee Shop loyalty. Collect Christmas stickers, complete the card and get a FREE drink. Kaslik, Dekwaneh, Jounieh.">
 <style>
 *{box-sizing:border-box}body{margin:0;font-family:Georgia,'Times New Roman',serif;background:#f7f1e5;color:#241a12}
@@ -63,8 +63,8 @@ input,select{width:100%;padding:13px;margin:6px 0 12px;border:1px solid #d8c6a4;
  <button class="btn alt" id="scanBtn" onclick="scan()">Scan customer QR in this page</button>
  <p class="small"><strong>Staff:</strong> stay on this page. Tap the button, allow camera, then point at the QR on the customer card or saved card image. Do not use the phone Camera app for stamping.</p>
  <div class="scanBox" id="scanBox"><div class="scanFrame"><video id="vid" playsinline muted></video><div class="scanTarget"></div></div><p class="small" id="scanStatus">Opening camera...</p><button class="btn gold" onclick="stopScan()">Stop camera</button></div>
- <button class="btn" onclick="stamp()">Stamp one visit</button>
- <button class="btn gold" onclick="redeem()">Redeem FREE drink</button>
+ <button class="btn" id="stampBtn" onclick="stamp()">Stamp one visit</button>
+ <button class="btn gold" id="redeemBtn" onclick="redeem()">Redeem FREE drink</button>
  <p class="small">Same process for both: scan the customer QR or type the card code, then Stamp or Redeem. Staff code must match the selected branch. Redeeming keeps the full card in history and starts a new card automatically.</p>
 </div>
 </section>
@@ -434,7 +434,35 @@ async function localStaffOk(){
   if(s.branch!=='All branches' && s.branch!==branch){ msg('This staff code is for '+s.branch+', not '+branch+'.'); return null; }
   return s;
 }
+// Prevent a double punch: while a stamp/redeem is saving, both buttons and
+// scan are disabled and extra taps are ignored. On success the customer card
+// code is cleared (and removed from the URL), so the same card cannot be
+// stamped again by tapping twice; staff must scan or type the next card.
+let staffActionBusy=false;
+function setStaffBusy(busy,label){
+  staffActionBusy=busy;
+  ['stampBtn','redeemBtn','scanBtn'].forEach(id=>{const b=$(id);if(b)b.disabled=busy});
+  const sb=$('stampBtn'),rb=$('redeemBtn');
+  if(sb)sb.textContent=(busy&&label==='stamp')?'Stamping...':'Stamp one visit';
+  if(rb)rb.textContent=(busy&&label==='redeem')?'Redeeming...':'Redeem FREE drink';
+}
+function clearCustomerCode(){
+  $('cCode').value='';
+  try{const q=new URLSearchParams(location.search);if(q.has('card')){q.delete('card');history.replaceState(null,'',location.pathname+(q.toString()?'?'+q.toString():''))}}catch(e){}
+}
 async function stamp(){
+  if(staffActionBusy) return;
+  if(!$('cCode').value.trim()) return msg('Scan or type the customer card code.');
+  setStaffBusy(true,'stamp');
+  try{ await stampOnce(); } finally{ setStaffBusy(false); }
+}
+async function redeem(){
+  if(staffActionBusy) return;
+  if(!$('cCode').value.trim()) return msg('Scan or type the customer card code.');
+  setStaffBusy(true,'redeem');
+  try{ await redeemOnce(); } finally{ setStaffBusy(false); }
+}
+async function stampOnce(){
   const branch=$('sBranch').value, code=$('cCode').value.trim().toUpperCase();
   if(!code) return msg('Scan or type the customer card code.');
   if(LIVE){
@@ -443,6 +471,7 @@ async function stamp(){
     msg('Stamping...');
     const r=await apiOrMsg('stamp',{code:code,branch:branch,staffCodeHash:await hash(staffCode)});
     if(!r) return;
+    clearCustomerCode();
     msg('Stamped '+r.sticker+' for '+(r.customerName||'the customer')+' ('+r.card.stamps.length+'/'+r.card.visits+').');
     if(me) refreshCard(true);
     return;
@@ -453,10 +482,10 @@ async function stamp(){
   if(card.stamps.length>=card.visits) return msg('Card is full. Redeem the FREE drink first.');
   const st=STICKERS[card.stamps.length%STICKERS.length];
   card.stamps.push({sticker:st[0],branch:branch,by:s.name,date:new Date().toISOString().slice(0,10)});
-  save(); msg('Stamped '+st[0]+' on '+card.code+' ('+card.stamps.length+'/'+card.visits+').');
+  save(); clearCustomerCode(); msg('Stamped '+st[0]+' on '+card.code+' ('+card.stamps.length+'/'+card.visits+').');
   if(me) refreshCard(true);
 }
-async function redeem(){
+async function redeemOnce(){
   const branch=$('sBranch').value, code=$('cCode').value.trim().toUpperCase();
   if(!code) return msg('Scan or type the customer card code.');
   if(LIVE){
@@ -465,6 +494,7 @@ async function redeem(){
     msg('Redeeming...');
     const r=await apiOrMsg('redeem',{code:code,branch:branch,staffCodeHash:await hash(staffCode)});
     if(!r) return;
+    clearCustomerCode();
     msg('FREE drink redeemed for '+(r.customerName||'the customer')+'. The full card stays in history and a new card '+(r.newCard?r.newCard.code:'')+' started automatically.');
     if(me) refreshCard(true);
     return;
@@ -476,6 +506,7 @@ async function redeem(){
   card.status='redeemed'; card.redeemed=new Date().toISOString().slice(0,10);
   const cust=DB.customers.find(x=>x.id===card.customer);
   const nc=newCard(cust); save();
+  clearCustomerCode();
   msg('FREE drink redeemed. The full card stays in history and a new card '+nc.code+' started automatically.');
   if(me) refreshCard(true);
 }
