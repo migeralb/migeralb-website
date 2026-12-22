@@ -1,4 +1,4 @@
-<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate"><meta http-equiv="Pragma" content="no-cache"><meta http-equiv="Expires" content="0"><!-- loyalty v2026-12-22-simple-customer --><meta name="theme-color" content="#164923"><meta name="mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-title" content="Meetup Loyalty"><meta name="apple-mobile-web-app-status-bar-style" content="default"><script>(function(){var q=new URLSearchParams(location.search);var via=q.get('via')==='clean';q.delete('via');var mode=q.get('admin')==='1'?'admin':((q.get('staff')==='1'||q.get('card'))?'staff':null);q.delete('staff');q.delete('admin');var target=mode?'/loyalty/'+mode+'/':'/loyalty/';if(q.toString())target+='?'+q.toString();if(via){history.replaceState(null,'',target)}else if(location.pathname.endsWith('/loyalty.html')){location.replace(target)}})();</script><link rel="manifest" href="/loyalty.webmanifest"><link rel="apple-touch-icon" href="/loyalty-icon.svg">
+<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate"><meta http-equiv="Pragma" content="no-cache"><meta http-equiv="Expires" content="0"><!-- loyalty v2026-12-22-admin-mode-cache2 --><meta name="theme-color" content="#164923"><meta name="mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-title" content="Meetup Loyalty"><meta name="apple-mobile-web-app-status-bar-style" content="default"><script>window.__LOYALTY_VERSION__='2026-12-22-admin-mode-cache2';(function(){var q=new URLSearchParams(location.search);var via=q.get('via')==='clean';q.delete('via');var pathMode=/\/loyalty\/(admin|staff)\/?$/.exec(location.pathname);var mode=q.get('admin')==='1'?'admin':((q.get('staff')==='1'||q.get('card'))?'staff':(pathMode?pathMode[1]:null));window.__LOYALTY_MODE__=mode;q.delete('staff');q.delete('admin');if(!q.get('v'))q.set('v',window.__LOYALTY_VERSION__);var target=mode?'/loyalty/'+mode+'/':'/loyalty/';if(q.toString())target+='?'+q.toString();if(via){history.replaceState(null,'',target)}else if(location.pathname.endsWith('/loyalty.html')){location.replace(target)}})();</script><link rel="manifest" href="/loyalty.webmanifest"><link rel="apple-touch-icon" href="/loyalty-icon.svg">
 <title>Meetup Loyalty | Loyalty, with a twist</title><meta name="description" content="Meetup Coffee Shop loyalty. Collect Christmas stickers, complete the card and get a FREE drink. Kaslik, Dekwaneh, Jounieh.">
 <style>
 *{box-sizing:border-box}body{margin:0;font-family:Georgia,'Times New Roman',serif;background:#f7f1e5;color:#241a12}
@@ -119,7 +119,9 @@ const qp = new URLSearchParams(location.search);
 // staff view with the code filled in, because only staff scan that QR.
 // Hiding tabs is presentation only; every staff/admin action still needs its
 // code/PIN, which the shared backend checks on the server.
-const STAFF_MODE = qp.get('staff')==='1' || qp.get('admin')==='1' || !!qp.get('card');
+const PATH_MODE = (location.pathname.match(/\/loyalty\/(admin|staff)\/?$/)||[])[1] || null;
+const INITIAL_TAB = qp.get('card') ? 'staff' : (window.__LOYALTY_MODE__ || PATH_MODE || (qp.get('admin')==='1'?'admin':(qp.get('staff')==='1'?'staff':'my')));
+const STAFF_MODE = INITIAL_TAB==='staff' || INITIAL_TAB==='admin';
 if(STAFF_MODE)document.body.classList.add('staffMode');
 const branchParam = qp.get('branch');
 if(branchParam && ['Kaslik','Dekwaneh','Jounieh'].includes(branchParam)){
@@ -128,10 +130,8 @@ if(branchParam && ['Kaslik','Dekwaneh','Jounieh'].includes(branchParam)){
   $('branchLine').textContent='Meetup '+branchParam;
   if(!STAFF_MODE)$('branchLabel').style.display='none';
 }
-if(qp.get('card')){$('cCode').value=qp.get('card');tab('staff')}
-else if(qp.get('admin')==='1')tab('admin');
-else if(qp.get('staff')==='1')tab('staff');
-else tab('my');
+if(qp.get('card'))$('cCode').value=qp.get('card');
+tab(INITIAL_TAB);
 
 // One request id per user action. If a POST response cannot be read and the
 // JSONP fallback repeats the call, the server returns the first result for
@@ -838,14 +838,33 @@ async function sendStaffUpdate(data,successMsg){
 
 // Restore the customer card on this phone. In live mode it reloads from the
 // shared system, so stamps made on a staff phone appear here.
-document.addEventListener('visibilitychange',()=>{if(!document.hidden&&me)refreshCard(true)});
+document.addEventListener('visibilitychange',()=>{if(!document.hidden){checkLoyaltyVersion();if(me)refreshCard(true)}});
 window.addEventListener('focus',()=>{if(me)refreshCard(true)});
+// Home Screen copies can resume from cache. Check the published version
+// (first bytes only) on open and on resume; reload once if a newer page is
+// live, keeping the clean customer/staff/admin path and parameters.
+let lastVersionCheck=0;
+async function checkLoyaltyVersion(){
+  const now=Date.now(); if(now-lastVersionCheck<60000) return; lastVersionCheck=now;
+  try{
+    const r=await fetch('/loyalty.html?versionCheck='+now,{cache:'no-store',headers:{Range:'bytes=0-2500'}});
+    if(!r.ok) return;
+    const m=(await r.text()).match(/<!-- loyalty v([^\s]+) -->/);
+    if(!m||m[1]===window.__LOYALTY_VERSION__) return;
+    if(sessionStorage.getItem('meetupLoyaltyVersionReload')===m[1]) return;
+    sessionStorage.setItem('meetupLoyaltyVersionReload',m[1]);
+    const q=new URLSearchParams(location.search); q.set('v',m[1]); q.delete('staff'); q.delete('admin'); q.delete('via');
+    location.replace(location.pathname+'?'+q.toString());
+  }catch(e){}
+}
+checkLoyaltyVersion();
 (async function restore(){
+  if(STAFF_MODE) return; // Staff/Admin must never auto-open a remembered customer card.
   try{
     const session=JSON.parse(localStorage.getItem('meetupLoyaltySession')||'null');
     if(!session) return;
     const cached=JSON.parse(localStorage.getItem('meetupLoyaltyCardCache')||'null');
-    if(cached&&cached.customer&&cached.cards){setCustomer(cached.customer,cached.cards);if(!STAFF_MODE)setTimeout(()=>$('cardBox').scrollIntoView({block:'start'}),50)}
+    if(cached&&cached.customer&&cached.cards){setCustomer(cached.customer,cached.cards);setTimeout(()=>$('cardBox').scrollIntoView({block:'start'}),50)}
     if(LIVE && session.phone){
       const r=await api('history',{phone:session.phone,pinHash:session.pinHash||''});
       if(r && r.ok && r.mustChangePin) promptNewPin(session.phone,'');
