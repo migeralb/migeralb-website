@@ -2,7 +2,7 @@
   "name": "Meetup Loyalty",
   "short_name": "Meetup",
   "description": "Meetup Coffee Shop loyalty card",
-  "start_url": "/loyalty/?v=2026-12-22-auto-refresh-stamp",
+  "start_url": "/loyalty/?v=2026-12-22-staff-scan-stamp-redeem",
   "scope": "/loyalty/",
   "display": "standalone",
   "background_color": "#f7f1e5",

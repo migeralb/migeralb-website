@@ -1,4 +1,4 @@
-<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate"><meta http-equiv="Pragma" content="no-cache"><meta http-equiv="Expires" content="0"><!-- loyalty v2026-12-22-auto-refresh-stamp --><meta name="theme-color" content="#164923"><meta name="mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-title" content="Meetup Loyalty"><meta name="apple-mobile-web-app-status-bar-style" content="default"><script>window.__LOYALTY_VERSION__='2026-12-22-auto-refresh-stamp';(function(){var q=new URLSearchParams(location.search);var via=q.get('via')==='clean';q.delete('via');var pathMode=/\/loyalty\/(admin|staff)\/?$/.exec(location.pathname);var mode=q.get('admin')==='1'?'admin':((q.get('staff')==='1'||q.get('card'))?'staff':(pathMode?pathMode[1]:null));window.__LOYALTY_MODE__=mode;q.delete('staff');q.delete('admin');if(!q.get('v'))q.set('v',window.__LOYALTY_VERSION__);var target=mode?'/loyalty/'+mode+'/':'/loyalty/';if(q.toString())target+='?'+q.toString();if(via){history.replaceState(null,'',target)}else if(location.pathname.endsWith('/loyalty.html')){location.replace(target)}})();</script><link rel="manifest" href="/loyalty.webmanifest"><link rel="apple-touch-icon" href="/loyalty-icon.svg">
+<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate"><meta http-equiv="Pragma" content="no-cache"><meta http-equiv="Expires" content="0"><!-- loyalty v2026-12-22-staff-scan-stamp-redeem --><meta name="theme-color" content="#164923"><meta name="mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-title" content="Meetup Loyalty"><meta name="apple-mobile-web-app-status-bar-style" content="default"><script>window.__LOYALTY_VERSION__='2026-12-22-staff-scan-stamp-redeem';(function(){var q=new URLSearchParams(location.search);var via=q.get('via')==='clean';q.delete('via');var pathMode=/\/loyalty\/(admin|staff)\/?$/.exec(location.pathname);var mode=q.get('admin')==='1'?'admin':((q.get('staff')==='1'||q.get('card'))?'staff':(pathMode?pathMode[1]:null));window.__LOYALTY_MODE__=mode;q.delete('staff');q.delete('admin');if(!q.get('v'))q.set('v',window.__LOYALTY_VERSION__);var target=mode?'/loyalty/'+mode+'/':'/loyalty/';if(q.toString())target+='?'+q.toString();if(via){history.replaceState(null,'',target)}else if(location.pathname.endsWith('/loyalty.html')){location.replace(target)}})();</script><link rel="manifest" href="/loyalty.webmanifest"><link rel="apple-touch-icon" href="/loyalty-icon.svg">
 <title>Meetup Loyalty | Loyalty, with a twist</title><meta name="description" content="Meetup Coffee Shop loyalty. Collect Christmas stickers, complete the card and get a FREE drink. Kaslik, Dekwaneh, Jounieh.">
 <style>
 *{box-sizing:border-box}body{margin:0;font-family:Georgia,'Times New Roman',serif;background:#f7f1e5;color:#241a12}
@@ -44,7 +44,7 @@ input,select{width:100%;padding:13px;margin:6px 0 12px;border:1px solid #d8c6a4;
  </div>
  <div class="card" id="forgotBox">
   <h2>Set a new recovery PIN</h2>
-  <p class="small">Use the temporary PIN from the branch admin or main admin. It works once and expires in 30 minutes.</p>
+  <p class="small">Use the temporary PIN from Admin. It works once and expires in 30 minutes.</p>
   <label>Phone<input id="forgotPhone" inputmode="tel" autocomplete="tel" placeholder="03 123456 or 71 123456"></label>
   <label>Temporary PIN<input id="tempPin" type="password" inputmode="numeric"></label>
   <label>New recovery PIN (4 or more digits)<input id="newPin" type="password" inputmode="numeric"></label>
@@ -65,18 +65,9 @@ input,select{width:100%;padding:13px;margin:6px 0 12px;border:1px solid #d8c6a4;
  <div class="scanBox" id="scanBox"><div class="scanFrame"><video id="vid" playsinline muted></video><div class="scanTarget"></div></div><p class="small" id="scanStatus">Opening camera...</p><button class="btn gold" onclick="stopScan()">Stop camera</button></div>
  <button class="btn" onclick="stamp()">Stamp one visit</button>
  <button class="btn gold" onclick="redeem()">Redeem FREE drink</button>
- <p class="small">Staff code must match the selected branch. Redeeming keeps the full card in history and starts a new card automatically.</p>
+ <p class="small">Same process for both: scan the customer QR or type the card code, then Stamp or Redeem. Staff code must match the selected branch. Redeeming keeps the full card in history and starts a new card automatically.</p>
 </div>
-<div class="card">
- <h2>Reset customer PIN</h2>
- <p class="small">Branch admin or main admin only. Verify the customer identity first: the name must match, plus the phone or card code. The existing card and history stay. Give the temporary PIN only to the customer.</p>
- <label>Customer name<input id="resetName" autocomplete="off"></label>
- <label>Customer phone<input id="resetPhone" inputmode="tel" autocomplete="off" placeholder="03 123456 or 71 123456"></label>
- <label>Or card code<input id="resetCardCode" autocomplete="off" placeholder="MTU-..."></label>
- <label><input id="resetIdentity" type="checkbox" style="width:auto"> I verified this customer identity</label>
- <button class="btn gold" onclick="staffResetPin()">Create temporary PIN</button>
- <div id="staffResetResult"></div>
-</div></section>
+</section>
 
 <section id="admin" style="display:none"><div class="card">
  <h2>Admin dashboard</h2><p class="small">Customers, stickers, settings, collections and staff codes.</p><div id="adminBox"></div>
@@ -233,7 +224,7 @@ async function changePin(){
   }
   const c=DB.customers.find(x=>canonPhone(x.phone)===canonPhone(phone));
   if(!c) return msg('No card found for this phone yet.');
-  if(!c.tempPinHash||c.tempPinHash!==tempPinHash||!c.tempPinExpires||Date.now()>c.tempPinExpires) return msg('Temporary PIN is wrong or expired. Ask the branch admin or main admin for a new one.');
+  if(!c.tempPinHash||c.tempPinHash!==tempPinHash||!c.tempPinExpires||Date.now()>c.tempPinExpires) return msg('Temporary PIN is wrong or expired. Ask Admin for a new one.');
   c.pinHash=newPinHash; delete c.tempPinHash; delete c.tempPinExpires; save();
   localStorage.setItem('meetupLoyaltySession',JSON.stringify({id:c.id}));
   $('tempPin').value='';$('newPin').value='';$('newPin2').value='';
@@ -248,28 +239,6 @@ function findLocalResetCustomer(name,phone,cardCode){
   if(normName(c.name)!==normName(name))return {error:'Customer name does not match our record. Verify identity again.'};
   if(phone&&canonPhone(c.phone)!==canonPhone(phone))return {error:'Phone does not match this card. Verify identity again.'};
   return {customer:c};
-}
-async function staffResetPin(){
-  const name=$('resetName').value.trim(), phone=$('resetPhone').value.replace(/[^0-9+]/g,''), cardCode=$('resetCardCode').value.trim().toUpperCase(), branch=$('sBranch').value, staffCode=$('sCode').value.trim();
-  if(!name||(!phone&&!cardCode)) return msg('Add customer name and phone or card code.');
-  if(!$('resetIdentity').checked) return msg('Verify the customer identity first, then tick the box.');
-  if(!staffCode) return msg('Enter your branch admin or main admin code.');
-  const tempPin=makeTempPin(), tempPinHash=await hash(tempPin);
-  if(LIVE){
-    msg('Creating temporary PIN...');
-    const r=await apiOrMsg('resetCustomerPin',{branch:branch,staffCodeHash:await hash(staffCode),name:name,phone:phone,cardCode:cardCode,identityVerified:true,tempPinHash:tempPinHash});
-    if(!r) return;
-    showTempPin($('staffResetResult'),tempPin,r.customerName);
-    msg('Temporary PIN created for '+r.customerName+'. Existing card kept, no duplicate.');
-    return;
-  }
-  const s=await localStaffOk(); if(!s) return;
-  if(!['branch admin','main admin'].includes(s.role)) return msg('Only a branch admin or main admin can reset a customer PIN.');
-  const found=findLocalResetCustomer(name,phone,cardCode);
-  if(found.error) return msg(found.error);
-  found.customer.tempPinHash=tempPinHash; found.customer.tempPinExpires=Date.now()+30*60*1000; save();
-  showTempPin($('staffResetResult'),tempPin,found.customer.name);
-  msg('Temporary PIN created for '+found.customer.name+'. Existing card kept, no duplicate.');
 }
 async function adminResetPin(){
   const name=$('aResetName').value.trim(), phone=$('aResetPhone').value.replace(/[^0-9+]/g,''), cardCode=$('aResetCardCode').value.trim().toUpperCase();
@@ -536,7 +505,7 @@ async function scan(){
         }catch(e){}
         scanBusy=false;
         const m=String(raw||'').match(/MTU-[A-Z0-9]+/i);
-        if(m){$('cCode').value=m[0].toUpperCase();stopScan();msg('Customer card scanned in this page: '+m[0].toUpperCase()+'. Check branch and staff code, then Stamp one visit.');return}
+        if(m){$('cCode').value=m[0].toUpperCase();stopScan();msg('Customer card scanned in this page: '+m[0].toUpperCase()+'. Check branch and staff code, then Stamp one visit or Redeem FREE drink.');return}
         if(raw)status.textContent='QR seen, but it is not a Meetup Loyalty card. Point at the customer card QR.';
       }
       scanTimer=requestAnimationFrame(tick);
