@@ -1,0 +1,10 @@
+{
+  "name": "Migera Cafe Audit Full",
+  "short_name": "Migera Audit",
+  "start_url": ".",
+  "display": "standalone",
+  "background_color": "#fff8ee",
+  "theme_color": "#fff8ee",
+  "dir": "rtl",
+  "lang": "ar"
+}
