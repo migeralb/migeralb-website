@@ -159,7 +159,7 @@ header .headSide{display:flex;align-items:center;gap:8px}
 </nav>
 <div id="detail"><div class="scroll" id="detailScroll"></div></div>
 <div id="terms"><div class="scroll">
-<button class="round" style="position:relative;top:0" onclick="closeTerms()" aria-label="${t('back')}">${lang==="en"?"‹":"›"}</button>
+<button class="round" id="termsBack" style="position:relative;top:0" onclick="closeTerms()" aria-label="رجوع">›</button>
 <h2 data-i18n="terms">شروط وأحكام</h2>
 <p data-i18n="terms1">تعرض Migera مجموعة مختارة من مشاريع عقارية في جورجيا للتعريف الأولي ومساعدتك على المقارنة.</p>
 <p data-i18n="terms2">الأسعار والتوفر وخطط الدفع ومواعيد التسليم تتأكد عند الاستفسار، ويمكن أن تتغير قبل أي حجز أو اتفاق.</p>
@@ -199,7 +199,7 @@ function applyLang(){
  document.documentElement.lang=lang;document.documentElement.dir=lang==="en"?"ltr":"rtl";
  document.querySelectorAll("[data-i18n]").forEach(el=>{el.textContent=t(el.dataset.i18n)});
  document.querySelectorAll("[data-i18n-ph]").forEach(el=>{el.placeholder=t(el.dataset.i18nPh)});
- const a=$("langAr"),e=$("langEn");if(a)a.className=lang==="ar"?"on":"";if(e)e.className=lang==="en"?"on":"";
+ const tb=$("termsBack");if(tb){tb.textContent=lang==="en"?"‹":"›";tb.setAttribute("aria-label",t("back"))} const a=$("langAr"),e=$("langEn");if(a)a.className=lang==="ar"?"on":"";if(e)e.className=lang==="en"?"on":"";
  const keep={};["e","f"].forEach(pre=>{["Name","Phone","Project","Consent"].forEach(f=>{const el=$(pre+f);if(el)keep[pre+f]=f==="Consent"?el.checked:el.value})});
  $("enquireForm").innerHTML=formHtml("e",keep.eProject&&keep.eProject!=="لست متأكداً بعد"&&keep.eProject!=="Not sure yet"?keep.eProject:null);
  if(current)openProject(current);
