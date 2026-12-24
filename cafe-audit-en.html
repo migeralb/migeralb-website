@@ -8,7 +8,7 @@
   window.dataLayer = window.dataLayer || [];
   function gtag(){dataLayer.push(arguments);}
   gtag('js', new Date());
-  gtag('config', 'G-7TQ90ELW5W');
+  gtag('config', 'G-7TQ90ELW5W', {send_page_view:false});
 </script>
 
 <meta charset="utf-8"/><meta content="width=device-width, initial-scale=1.0" name="viewport"/>
@@ -135,9 +135,29 @@ button[type=submit]:hover{background:#f5a830}
 <div class="footer-bottom"><p>&copy; 2026 MIGERA. All Rights Reserved.</p></div>
 </div></footer>
 <script src="script.js"></script><script>
+(function(){
+ const cleanUtm=v=>String(v||"").trim().toLowerCase().replace(/[^a-z0-9_\-]/g,"_").slice(0,80);
+ const q=new URLSearchParams(location.search);
+ const cur={utm_source:cleanUtm(q.get("utm_source")),utm_medium:cleanUtm(q.get("utm_medium")),utm_campaign:cleanUtm(q.get("utm_campaign"))};
+ let saved={};try{saved=JSON.parse(localStorage.getItem("migeraCafeAuditUtm")||"{}")}catch(e){}
+ let utm=cur;
+ if(cur.utm_source||cur.utm_medium||cur.utm_campaign){cur.saved_at=Date.now();try{localStorage.setItem("migeraCafeAuditUtm",JSON.stringify(cur))}catch(e){}}
+ else if(saved.saved_at&&Date.now()-saved.saved_at<30*24*60*60*1000)utm=saved;
+ const utmParams=()=>({utm_source:utm.utm_source||"(not set)",utm_medium:utm.utm_medium||"(not set)",utm_campaign:utm.utm_campaign||"(not set)"});
+ const track=(name,params)=>{try{if(typeof gtag==="function")gtag("event",name,Object.assign({app_name:"Migera Cafe Audit",language:"en",page_path:"/cafe-audit-en.html"},utmParams(),params||{}))}catch(e){}};
+ window.migeraCafeAuditTrack=track;
+ window.migeraCafeAuditSource=()=>{const parts=["migera-cafe-audit"];["utm_source","utm_medium","utm_campaign"].forEach(k=>{if(utm[k])parts.push(k+"="+utm[k])});return parts.join(" | ")};
+ window.migeraCafeAuditSourceUrl=()=>{const u=new URLSearchParams();["utm_source","utm_medium","utm_campaign"].forEach(k=>{if(utm[k])u.set(k,utm[k])});const qs=u.toString();return "https://www.migeralb.com/cafe-audit-en.html"+(qs?"?"+qs:"")};
+ track("page_view",{page_title:document.title,page_location:location.href});
+ track("cafe_audit_open",{});
+ const form=document.getElementById("f");let started=false;
+ if(form)form.addEventListener("focusin",e=>{if(!started&&e.target.name!=="company_website"){started=true;track("cafe_audit_start",{})}});
+ document.addEventListener("click",e=>{const a=e.target.closest&&e.target.closest('a[href*="wa.me"]');if(a)track("whatsapp_click",{destination:a.href.includes("966569522777")?"Saudi Arabia":"Lebanon"})});
+})();
+</script><script>
 document.getElementById('f').addEventListener('submit',async e=>{e.preventDefault();
-const d=Object.fromEntries(new FormData(e.target)); if(d.company_website){document.getElementById('ok').textContent='We received your request.';return;} delete d.company_website; if(!/^\+?[0-9 ]{8,16}$/.test(d.phone||'')){document.getElementById('ok').textContent='Please check your WhatsApp number.';return;}d.turnstile_token=(document.querySelector('[name=cf-turnstile-response]')||{}).value||'';d.timestamp=new Date().toISOString();d.sheet='Consulting';d.business_type='Cafe Audit Saudi';d.message=(d.message||'')+' | '+(d.notes||'');d.source_url=location.href;
+const d=Object.fromEntries(new FormData(e.target)); if(d.company_website){document.getElementById('ok').textContent='We received your request.';return;} delete d.company_website; if(!/^\+?[0-9 ]{8,16}$/.test(d.phone||'')){document.getElementById('ok').textContent='Please check your WhatsApp number.';return;}d.turnstile_token=(document.querySelector('[name=cf-turnstile-response]')||{}).value||'';d.timestamp=new Date().toISOString();d.sheet='Consulting';d.business_type='Cafe Audit Saudi';d.message=(d.message||'')+' | '+(d.notes||'');d.source=window.migeraCafeAuditSource();d.source_url=window.migeraCafeAuditSourceUrl();
 try{await fetch('https://script.google.com/macros/s/AKfycbyDuyXQ2Mm5pr6fOlXB5tnt-Cz364wSnobOkaKNWFPmYMFuE9CZ6pHd7k8qu_hGh0WN/exec',{method:'POST',mode:'no-cors',body:JSON.stringify(d)});
-document.getElementById('ok').textContent='We received your request. We will contact you soon.';e.target.reset();}
+if(window.migeraCafeAuditTrack)window.migeraCafeAuditTrack("cafe_audit_submit",{});document.getElementById('ok').textContent='We received your request. We will contact you soon.';e.target.reset();}
 catch(err){document.getElementById('ok').textContent='Something went wrong. Message us on WhatsApp directly.';}});
 </script><script async="" defer="" onload="turnstile.render('#ts-box',{sitekey:'0x4AAAAAAG03BZvy1s5Ld39e',theme:'light',appearance:'always'})" src="https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit"></script></body></html>
