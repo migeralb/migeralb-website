@@ -43,13 +43,20 @@ input,select{width:100%;padding:13px;margin:6px 0 12px;border:1px solid #d8c6a4;
 
 <section id="my">
  <div class="card" id="reg">
-  <h2>Meetup Loyalty</h2><p id="branchLine" class="small"></p>
-  <label>Your name<input id="name" autocomplete="name" placeholder="New card only"></label>
-  <label>Lebanese mobile phone<input id="phone" inputmode="tel" autocomplete="tel" placeholder="03 123456 or 71 123456"></label>
-  <label>PIN (optional)<input id="pin" type="password" inputmode="numeric" placeholder="Leave empty if you want"></label>
+  <div style="display:flex;justify-content:flex-end;margin-bottom:8px"><button type="button" id="langToggle" class="btn alt" style="width:auto;padding:8px 18px" onclick="toggleLoyaltyLang()">العربية</button></div>
+<h2 id="loyTitle">Meetup Loyalty</h2><p id="branchLine" class="small"></p>
+<div id="loyExplain" style="background:#fffdf7;border:1px solid #e4d5ba;border-radius:16px;padding:16px;margin:10px 0 16px;line-height:1.6">
+<strong id="loyReward">Collect 7 stickers, get a FREE drink.</strong>
+<p class="small" id="loyHow" style="margin:8px 0">One sticker per visit. Show your card QR at the counter and staff stamp it. When your card is full, redeem your free drink and a new card starts.</p>
+<p class="small" id="loyBranches" style="margin:8px 0"><strong>Branches:</strong> Kaslik · Dekwaneh · Jounieh. One card works in all three.</p>
+<p class="small" id="loyPrivacy" style="margin:8px 0"><strong>Your phone:</strong> used only to find your card and count your stickers. WhatsApp offers are optional, only if you tick the box below.</p>
+</div>
+  <label><span id="lblName">Your name</span><input id="name" autocomplete="name" placeholder="New card only"></label>
+  <label><span id="lblPhone">Lebanese mobile phone</span><input id="phone" inputmode="tel" autocomplete="tel" placeholder="03 123456 or 71 123456"></label>
+  <label><span id="lblPin">PIN (optional)</span><input id="pin" type="password" inputmode="numeric" placeholder="Leave empty if you want"></label>
   <label id="branchLabel">Branch<select id="branch"><option>Kaslik</option><option>Dekwaneh</option><option>Jounieh</option></select></label>
   <label class="consent"><input id="marketingOptIn" type="checkbox"><span><strong>Yes, WhatsApp me</strong> loyalty reminders and offers. Optional.</span></label>
-  <button class="btn" onclick="register()">Open my card</button>
+  <button class="btn" id="openCardBtn" onclick="register()">Open my card</button>
   <p class="small">Already joined? Just your phone brings your card back.</p>
  </div>
  <div class="card" id="forgotBox">
@@ -949,4 +956,14 @@ checkLoyaltyVersion();
     }
   }catch(e){}
 })();
+</script><script>
+var loyLang=localStorage.getItem('meetupLoyaltyLang')||'en';
+var LOY={en:{toggle:'العربية',reward:'Collect 7 stickers, get a FREE drink.',how:'One sticker per visit. Show your card QR at the counter and staff stamp it. When your card is full, redeem your free drink and a new card starts.',branches:'<strong>Branches:</strong> Kaslik · Dekwaneh · Jounieh. One card works in all three.',privacy:'<strong>Your phone:</strong> used only to find your card and count your stickers. WhatsApp offers are optional, only if you tick the box below.',name:'Your name',phone:'Lebanese mobile phone',pin:'PIN (optional)',open:'Open my card'},
+ar:{toggle:'English',reward:'اجمع 7 ملصقات واحصل على مشروب مجاني.',how:'ملصق واحد في كل زيارة. اعرض رمز بطاقتك عند الكاونتر والفريق يختمها. عندما تمتلئ البطاقة، استبدل مشروبك المجاني وتبدأ بطاقة جديدة.',branches:'<strong>الفروع:</strong> الكسليك · الدكوانة · جونيه. بطاقة واحدة تعمل في الفروع الثلاثة.',privacy:'<strong>رقم هاتفك:</strong> يستخدم فقط لإيجاد بطاقتك وعد ملصقاتك. عروض واتساب اختيارية، فقط إذا وضعت علامة في المربع أدناه.',name:'اسمك',phone:'رقم هاتف لبناني',pin:'رمز سري (اختياري)',open:'افتح بطاقتي'}};
+function applyLoyaltyLang(){var d=LOY[loyLang];var set=function(id,v){var e=document.getElementById(id);if(e)e.innerHTML=v};
+set('langToggle',d.toggle);set('loyReward',d.reward);set('loyHow',d.how);set('loyBranches',d.branches);set('loyPrivacy',d.privacy);
+set('lblName',d.name);set('lblPhone',d.phone);set('lblPin',d.pin);set('openCardBtn',d.open);
+var ex=document.getElementById('loyExplain');if(ex){ex.dir=loyLang==='ar'?'rtl':'ltr';ex.style.textAlign=loyLang==='ar'?'right':'left'}}
+function toggleLoyaltyLang(){loyLang=loyLang==='ar'?'en':'ar';try{localStorage.setItem('meetupLoyaltyLang',loyLang)}catch(e){}applyLoyaltyLang()}
+applyLoyaltyLang();
 </script></body></html>
