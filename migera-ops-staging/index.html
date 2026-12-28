@@ -83,6 +83,10 @@ pre{white-space:pre-wrap;background:#f6efe0;border-radius:14px;padding:12px;font
 .money input{text-align:right;font-weight:700}
 .obox{border-top:1px solid #eee0c8;padding:12px 0}.obox:first-of-type{border-top:0}
 .recvrow{display:flex;align-items:center;gap:8px;margin:6px 0}.recvrow span{flex:1;font-size:14px}.recvrow input{width:86px;padding:10px;text-align:center}
+.importrow{display:grid;grid-template-columns:1fr 74px 42px;gap:8px;align-items:end;margin:10px 0;padding:10px;border:1.5px solid var(--beige);border-radius:14px;background:#fff}
+.importrow.unknown{border-color:#e3a008;background:#fff8e6}.importrow label{margin:0 0 4px;font-size:12px}.importrow input{text-align:center;padding:11px 6px}
+.importrow .del{min-height:46px;border-radius:12px;border:1.5px solid var(--beige);background:#fff;font-size:20px}.importraw{grid-column:1/-1;font-size:12px;color:var(--muted);overflow-wrap:anywhere}
+.filebtn{display:block;text-align:center;cursor:pointer}.ocrthumb{width:100%;max-height:180px;object-fit:contain;border-radius:14px;border:1px solid var(--beige);background:#fff}
 .stats{display:grid;grid-template-columns:1fr 1fr;gap:10px}
 .stat{background:#fff;border:1px solid var(--beige);border-radius:16px;padding:14px}
 .stat b{display:block;font-size:28px;color:var(--green)}.stat span{color:var(--mut);font-size:13px}
@@ -437,6 +441,7 @@ if(session&&["elie","elias","george","michel"].includes(String(session.name||"")
 let role=session?session.role:"staff";
 let view="home",orderTab="new",invType="weekly",invCat="",maintTab="open",checkType="opening",homeArrange=false;
 let cat="",tCat="",tTo="Dekwaneh",qty={},tQty={},waste=[],wasteCat="Food",noWaste=false;
+let tImportText="",tImportRows=[],tOcrStatus="",tOcrThumb="",tOcrBusy=false;
 let clockPos=null,clockMock=null,clockLocStatus="idle",clockLocMsg="",clockAccuracy=null,clockManual=false,schedDate=null,editSchedId=null,detailOrderId=null,detailMaintId=null,maintDraft=null,dashRemote=null,dashError="";
 
 function db(){try{const d=JSON.parse(localStorage.getItem("mo_db")||"{}");
@@ -836,10 +841,90 @@ function confirmRecv(kind,id){const d=db();
  o.items.forEach((x,i)=>{x.received=parseFloat($("recv-"+kind+"-"+id+"-"+i).value)||0});
  o.status="received";o.receivedAt=today();saveDb(d);toast("Receiving confirmed");
  sync(buildReceivingPayload(o,who(),today()));orderTab="history";renderAll()}
+function parseImportLine(raw){
+ let line=String(raw||"").trim();
+ line=line.replace(/^\[[^\]]*\]\s*[^:]{0,40}:\s*/,"").replace(/^\d{1,2}[\/\-.]\d{1,2}(?:[\/\-.]\d{2,4})?,?\s*\d{1,2}:\d{2}(?:\s*[AP]M)?\s*[-–]?\s*[^:]{0,40}:\s*/i,"");
+ line=line.replace(/^[•\-*–—·]+\s*/,"").replace(/^\d+[.)]\s*/,"").trim();
+ if(!line)return null;
+ const low=norm(line);
+ if(/^(transfer|kaslik|dekwaneh|jounieh|date|by|total|from|to|la|men)\b/.test(low)&&!matchItem(line.replace(/\d+(?:[.,]\d+)?/g,"")))return null;
+ let name="",q=null,m;
+ const num=v=>parseFloat(String(v).replace(",","."));
+ if(m=line.match(/^(\d+(?:[.,]\d+)?)\s*(?:x|×|\*)\s*(.+)$/i)){q=num(m[1]);name=m[2]}
+ else if(m=line.match(/^(\d+(?:[.,]\d+)?)\s+(.+)$/)){q=num(m[1]);name=m[2]}
+ else if(m=line.match(/^(.+?)\s*(?:x|×|\*|:|=|-)\s*(\d+(?:[.,]\d+)?)\s*(?:pcs?|pieces?|box(?:es)?|pack(?:s)?|kg|g|l|liters?|bottles?|cans?)?\.?$/i)){name=m[1];q=num(m[2])}
+ else if(m=line.match(/^(.+?)\s+(\d+(?:[.,]\d+)?)\s*(?:pcs?|pieces?|box(?:es)?|pack(?:s)?|kg|g|l|liters?|bottles?|cans?)?\.?$/i)){name=m[1];q=num(m[2])}
+ else{name=line;q=1}
+ name=name.replace(/\s*(?:pcs?|pieces?|box(?:es)?|pack(?:s)?)\.?$/i,"").trim();
+ if(!name||!(q>0))return null;
+ return{raw:line,name:matchItem(name)||"",q:q,guess:name}}
+function parseTransferImport(text){
+ const rows=[];
+ String(text||"").split(/\n+/).forEach(part=>{
+  const bits=!part.trim().startsWith("[")&&part.split(/[,;]+/).filter(x=>/\d/.test(x)&&/[A-Za-z]/.test(x)).length>1?part.split(/[,;]+/):[part];
+  bits.forEach(b=>{const r=parseImportLine(b);if(r)rows.push(r)})});
+ return rows}
+function readTransferImport(){
+ tImportText=($("tImport")||{}).value||"";
+ tImportRows=parseTransferImport(tImportText);
+ tOcrStatus=tImportRows.length?tImportRows.length+" satr n2ara. Zabbton hon abel ma tzidoun.":"Ma la2ayna items. Jarreb satr la kel item, metel: 5 x Croissant Cheese";
+ renderTransfer()}
+function setImportRow(i,field,val){if(!tImportRows[i])return;
+ tImportRows[i][field]=field==="q"?Math.max(0,parseFloat(val)||0):val}
+function deleteImportRow(i){tImportRows.splice(i,1);renderTransfer()}
+function confirmTransferImport(){
+ if(!tImportRows.length){alert("Awwal e2ra el lista.");return}
+ const bad=tImportRows.filter(r=>!r.name||!(r.q>0));
+ if(bad.length){alert("Fi "+bad.length+" satr ba3d ma tza99at. Ekhtar el item aw emsa7 el satr.");return}
+ tImportRows.forEach(r=>{tQty[r.name]=(tQty[r.name]||0)+r.q});
+ const n=tImportRows.length;tImportRows=[];tImportText="";tOcrStatus="";tOcrThumb="";
+ renderTransfer();toast(n+" items nzado 3al transfer Kaslik la "+tTo);
+ const p=$("tPreview");if(p)p.scrollIntoView({behavior:"smooth",block:"center"})}
+async function transferPhoto(input){
+ const f=input.files&&input.files[0];if(!f)return;
+ tOcrBusy=true;tOcrStatus="3am ne2ra el soura...";renderTransfer();
+ try{
+  tOcrThumb=await new Promise((res,rej)=>{const r=new FileReader();r.onload=()=>res(r.result);r.onerror=rej;r.readAsDataURL(f)});
+  let text="";
+  if("TextDetector" in window){
+   try{const bmp=await createImageBitmap(f);const det=new TextDetector();
+    const blocks=await det.detect(bmp);text=blocks.map(b=>b.rawValue).join("\n")}catch(e){text=""}}
+  if(!text.trim()){
+   if(!window.Tesseract)await new Promise((res,rej)=>{const sc=document.createElement("script");
+    sc.src="https://cdn.jsdelivr.net/npm/tesseract.js@5/dist/tesseract.min.js";sc.onload=res;sc.onerror=rej;document.head.appendChild(sc)});
+   const out=await Tesseract.recognize(f,"eng",{logger:m=>{if(m.status==="recognizing text"){
+    tOcrStatus="3am ne2ra el soura... "+Math.round((m.progress||0)*100)+"%";
+    const el=$("tOcrStatus");if(el)el.textContent=tOcrStatus}}});
+   text=out&&out.data?out.data.text:""}
+  tOcrBusy=false;
+  if(!text.trim()){tOcrStatus="Ma aderna ne2ra el soura. Jarreb screenshot awda7, aw ensa5 el text w elza2o hon.";renderTransfer();return}
+  tImportText=text;tImportRows=parseTransferImport(text);
+  tOcrStatus=tImportRows.length?tImportRows.length+" satr men el soura. Zabbton hon abel ma tzidoun.":"N2ara text bass ma la2ayna items. Zabbto bel box w e2ra marra tenye.";
+  renderTransfer();
+ }catch(e){tOcrBusy=false;tOcrStatus="Ma aderna ne2ra el soura (badha internet la awwal marra). Ensa5 el text w elza2o hon.";renderTransfer()}}
+function importPreviewHtml(){
+ if(!tImportRows.length)return"";
+ const opts='<option value="">Ekhtar item...</option>'+ITEMS.map(i=>'<option value="'+esc(i.name)+'">'+esc(i.name)+'</option>').join("");
+ return'<div class="card"><h2>Preview el import</h2><p class="small">Kaslik la '+esc(tTo)+' · zabbett el item wel quantity, emsa7 ayya satr ghalat, ba3den confirm.</p>'+
+ tImportRows.map((r,i)=>'<div class="importrow'+(r.name?"":" unknown")+'"><div class="importraw">'+esc(r.raw)+
+  (r.name?"":' · <b>ma t3arraf, ekhtar:</b>')+'</div><div><label>Item</label><select onchange="setImportRow('+i+',\'name\',this.value)">'+
+  opts.replace('value="'+esc(r.name)+'"','value="'+esc(r.name)+'" selected')+'</select></div>'+
+  '<div><label>Qty</label><input type="number" inputmode="decimal" min="0" step="any" value="'+r.q+'" onchange="setImportRow('+i+',\'q\',this.value)"></div>'+
+  '<button class="del" aria-label="Delete row" onclick="deleteImportRow('+i+')">&times;</button></div>').join("")+
+ '<button class="btn green" onclick="confirmTransferImport()">Confirm w zid 3al transfer</button></div>'}
 function renderTransfer(){
- $("orderTabBody").innerHTML='<div class="card"><h2>Transfer men Kaslik</h2><label>La ayya branch?</label>'+
+ $("orderTabBody").innerHTML='<div class="card" style="padding-top:18px"><h2>Transfer men Kaslik</h2><label>La ayya branch?</label>'+
  '<div class="seg">'+["Dekwaneh","Jounieh"].map(b=>'<button class="'+(tTo===b?"on":"")+'" onclick="tTo=\''+b+'\';renderTransfer()">'+b+"</button>").join("")+"</div>"+
- '<label>Search</label><input type="search" id="tSearch" placeholder="Item..." oninput="renderTransferItems()"></div>'+
+ '<h2 style="margin-top:18px">Elza2 lista aw soura</h2>'+
+ '<p class="small">George ma lazem yfattesh item item. Elza2 lista WhatsApp, aw 7ot screenshot / photo, w el system bya3mel preview la tzabbto.</p>'+
+ '<textarea id="tImport" rows="6" placeholder="5 x Croissant Cheese&#10;Croissant Chocolate 3&#10;2 x Water" oninput="tImportText=this.value">'+esc(tImportText)+'</textarea>'+
+ '<div class="rowbtns"><button class="btn ghost" onclick="readTransferImport()">E2ra el lista</button>'+
+ '<label class="btn ghost filebtn" style="margin:0">'+(tOcrBusy?"3am ne2ra...":"Screenshot / photo")+
+ '<input type="file" accept="image/*" style="display:none" onchange="transferPhoto(this)"></label></div>'+
+ (tOcrThumb?'<img class="ocrthumb" src="'+tOcrThumb+'" alt="Transfer photo">':"")+
+ (tOcrStatus?'<p class="small" id="tOcrStatus">'+esc(tOcrStatus)+'</p>':"")+
+ '<label>Aw fattesh item item</label><input type="search" id="tSearch" placeholder="Item..." oninput="renderTransferItems()"></div>'+
+ importPreviewHtml()+
  '<div id="tItems"></div><div class="card"><pre id="tPreview">Ma fi shi ba3d.</pre>'+
  '<button class="btn" onclick="createTransfer()">Eb3at transfer (in transit)</button></div>';
  renderTransferItems()}
