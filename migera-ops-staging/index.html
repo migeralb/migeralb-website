@@ -28,6 +28,7 @@ h1{font-size:27px;margin:4px 0 2px;letter-spacing:-.01em} h2{font-size:19px;marg
 label{font-size:13px;font-weight:700;color:var(--mut);display:block;margin:12px 0 5px}
 input,select,textarea{width:100%;padding:13px;border:1.5px solid #dccdaa;border-radius:14px;font-size:16px;background:#fff;font-family:inherit;color:var(--ink)}
 input:focus,select:focus,textarea:focus{outline:2px solid var(--orange);border-color:var(--orange)}
+.codefield{display:flex;align-items:center;gap:8px}.codefield .lock{flex:0 0 auto;width:44px;height:48px;display:flex;align-items:center;justify-content:center;background:#fdeeda;border:1.5px solid #dccdaa;border-radius:14px;font-size:20px}.codefield input{flex:1;min-width:0}
 .btn{width:100%;min-height:52px;padding:14px;border:0;border-radius:16px;background:var(--orange);color:#fff;font-weight:800;font-size:16px;cursor:pointer;margin:6px 0}
 .btn.green{background:var(--green)} .btn.ghost{background:#fff;border:1.5px solid var(--beige);color:var(--ink)}
 .btn.wa{background:#25d366;color:#063d1e} .btn.danger{background:#fff;border:1.5px solid var(--red);color:var(--red)}
@@ -127,7 +128,7 @@ nav button.scanbtn .disc{width:58px;height:58px;border-radius:50%;background:var
 <section id="view-login" class="hidden">
  <h1>Login</h1><p class="sub">Migera Ops · Meetup</p>
  <div class="card"><label>Code</label>
- <input id="loginCode" type="password" inputmode="numeric" autocomplete="off" placeholder="Code" onkeydown="if(event.key==='Enter')doLogin()">
+ <div class="codefield"><span class="lock" aria-hidden="true">&#128274;</span><input id="loginCode" type="password" inputmode="numeric" autocomplete="off" placeholder="Code" aria-label="Code" onkeydown="if(event.key==='Enter')doLogin()"></div>
  <button class="btn green" onclick="doLogin()">Login</button>
  <p class="small" id="loginMsg"></p></div>
  <div class="card" id="demoCodes"></div>
@@ -135,7 +136,7 @@ nav button.scanbtn .disc{width:58px;height:58px;border-radius:50%;background:var
 
 <section id="view-home">
  <div class="toprow">
-  <div style="flex:1"><h1 id="homeBranch">Kaslik</h1><p class="sub" id="homeMeta"></p></div>
+  <div style="flex:1"><h1 id="homeBranch">Migera Ops</h1><p class="sub" id="homeMeta"></p></div>
   <button class="iconbtn" onclick="show('search')" aria-label="Search">&#8981;</button>
   <button class="iconbtn" onclick="show('notif')" aria-label="Notifications">&#128276;<span class="badge hidden" id="bellBadge"></span></button>
  </div>
@@ -201,7 +202,7 @@ nav button.scanbtn .disc{width:58px;height:58px;border-radius:50%;background:var
   <button class="btn green" onclick="openLoyalty()">Eftah Loyalty App · Scan / Stamp</button>
   <p class="small" id="loyaltyUrlText"></p>
   <label>Card code · ba3den hon</label>
-  <input disabled placeholder="Card code">
+  <div class="codefield"><span class="lock" aria-hidden="true">&#128274;</span><input disabled placeholder="Card code" aria-label="Card code"></div>
   <div class="rowbtns"><button class="btn ghost" disabled>Scan hon · ba3den</button>
   <button class="btn ghost" disabled>Stamp hon · ba3den</button></div>
  </div>
@@ -430,10 +431,13 @@ const STAGING=window.MIGERA_OPS_STAGING!==false;
 const QUEUE_KEY=STAGING?"mo_queue_staging":"mo_queue";
 let branch=localStorage.getItem("mo_branch")||"Kaslik";
 let session=null;try{session=JSON.parse(sessionStorage.getItem("mo_session")||"null")}catch(e){}
+["mo_who","mo_code","mo_role","mo_profile","mo_user"].forEach(k=>{try{localStorage.removeItem(k)}catch(e){}});
+if(session&&session.v!==2){session=null;try{sessionStorage.removeItem("mo_session")}catch(e){}}
+if(session&&["elie","elias","george","michel"].includes(String(session.name||"").trim().toLowerCase())){session.branch="All";session.role="admin"}
 let role=session?session.role:"staff";
 let view="home",orderTab="new",invType="weekly",invCat="",maintTab="open",checkType="opening",homeArrange=false;
 let cat="",tCat="",tTo="Dekwaneh",qty={},tQty={},waste=[],wasteCat="Food",noWaste=false;
-let clockPos=null,clockMock=null,clockLocStatus="idle",clockLocMsg="",clockAccuracy=null,clockManual=false,detailOrderId=null,detailMaintId=null,maintDraft=null,dashRemote=null,dashError="";
+let clockPos=null,clockMock=null,clockLocStatus="idle",clockLocMsg="",clockAccuracy=null,clockManual=false,schedDate=null,editSchedId=null,detailOrderId=null,detailMaintId=null,maintDraft=null,dashRemote=null,dashError="";
 
 function db(){try{const d=JSON.parse(localStorage.getItem("mo_db")||"{}");
  return{orders:d.orders||[],transfers:d.transfers||[],checks:d.checks||[],closings:d.closings||[],
@@ -446,6 +450,7 @@ function wa(text){window.open("https://wa.me/?text="+encodeURIComponent(text),"_
 function who(){return session?session.name:""}
 function staffCode(){return session?session.code:""}
 function isAdmin(){return role==="admin"}
+function identityLine(){return who()?(who()+" · "+(isAdmin()?"Admin · All branches · viewing "+branch:(session?session.branch:branch)+" · "+role)):"Migera Ops"}
 function isCorrectionAdmin(name){const f=String(name||"").trim().toLowerCase().split(/\s+/)[0];
  return["george","elie","elias","michel"].includes(f)}
 function costOf(name){return{lbp:COST_LBP[name]||0,usd:COST_USD[name]||0}}
@@ -498,14 +503,18 @@ const DEMO_STAFF=[
  {name:"Sara TEST",branch:"Kaslik",role:"staff",code:"1111",active:true,demo:true},
  {name:"Karim TEST",branch:"Dekwaneh",role:"staff",code:"2222",active:true,demo:true},
  {name:"Maya TEST",branch:"Jounieh",role:"staff",code:"3333",active:true,demo:true}];
-function staffList(){try{const x=JSON.parse(localStorage.getItem("mo_staff_staging")||"null");
- if(Array.isArray(x))return x}catch(e){} return DEMO_STAFF.slice()}
+function staffList(){let x=null;try{x=JSON.parse(localStorage.getItem("mo_staff_staging")||"null")}catch(e){}
+ if(!Array.isArray(x))return DEMO_STAFF.slice();
+ x=x.map(u=>["elie","elias","george","michel"].includes(String(u.name||"").trim().toLowerCase())?Object.assign({},u,{branch:"All",role:"admin"}):u);
+ if(STAGING)DEMO_STAFF.filter(d=>d.role==="admin").forEach(d=>{if(!x.some(u=>String(u.name).toLowerCase()===d.name.toLowerCase()))x.push(Object.assign({},d))});
+ return x}
 function saveStaffList(x){localStorage.setItem("mo_staff_staging",JSON.stringify(x))}
-function setSession(u,code){session={name:u.name,branch:u.branch,role:u.role,code:code};
- role=u.role;sessionStorage.setItem("mo_session",JSON.stringify(session));
- if(u.role!=="admin"&&BRANCHES.includes(u.branch)){branch=u.branch;localStorage.setItem("mo_branch",branch)}
+function setSession(u,code){const adm=["elie","elias","george","michel"].includes(String(u.name||"").trim().toLowerCase());
+ session={v:2,name:u.name,branch:adm?"All":u.branch,role:adm?"admin":u.role,code:code};
+ role=session.role;sessionStorage.setItem("mo_session",JSON.stringify(session));
+ if(session.role!=="admin"&&BRANCHES.includes(u.branch)){branch=u.branch;localStorage.setItem("mo_branch",branch)}
  localStorage.removeItem("mo_who");localStorage.removeItem("mo_code");localStorage.removeItem("mo_role")}
-function logout(){session=null;role="staff";sessionStorage.removeItem("mo_session");show("login")}
+function logout(){session=null;role="staff";sessionStorage.removeItem("mo_session");["mo_who","mo_code","mo_role","mo_profile","mo_user"].forEach(k=>localStorage.removeItem(k));show("login")}
 function renderLogin(){$("demoCodes").innerHTML=STAGING?
  '<h2>Staging demo codes · TEST ONLY</h2><p class="small">Admin: Elie 9001 · George 9002 · Michel 9003<br>'+
  'Staff: Sara TEST Kaslik 1111 · Karim TEST Dekwaneh 2222 · Maya TEST Jounieh 3333<br>'+
@@ -536,7 +545,7 @@ function staffMgmtHtml(){if(!isAdmin())return "";
  '<label>Esm el staff</label><input id="st_name" value="'+esc(e?e.name:"")+'" placeholder="Esm el staff">'+
  '<label>Branch</label><select id="st_branch">'+BRANCHES.concat(["All"]).map(b=>'<option '+(e&&e.branch===b?"selected":"")+'>'+b+'</option>').join("")+'</select>'+
  '<label>Role</label><select id="st_role"><option value="staff" '+(e&&e.role==="staff"?"selected":"")+'>Staff</option><option value="admin" '+(e&&e.role==="admin"?"selected":"")+'>Admin</option></select>'+
- '<label>Code (4-8 numbers)</label><input id="st_code" type="password" inputmode="numeric" autocomplete="off" placeholder="'+(e?"Code jdid, aw khallih fadi = nafs el code":"Code")+'">'+
+ '<label>Code (4-8 numbers)</label><div class="codefield"><span class="lock" aria-hidden="true">&#128274;</span><input id="st_code" type="password" inputmode="numeric" autocomplete="off" aria-label="Code" placeholder="'+(e?"Code jdid, aw khallih fadi = nafs el code":"Code")+'"></div>'+
  '<label style="display:flex;gap:8px;align-items:center"><input id="st_active" type="checkbox" style="width:auto" '+(!e||e.active?"checked":"")+'> Active</label>'+
  '<button class="btn green" onclick="saveStaff()">'+(e?"Save staff":"Add staff")+'</button>'+
  (e?'<div class="rowbtns"><button class="btn ghost" onclick="staffEditId=null;renderProfile()">Cancel</button>'+
@@ -672,7 +681,7 @@ function remindersText(){return"WhatsApp reminders Migera Ops - "+branch+"\n"+
  REMINDERS.map(r=>remTimes()[r.id]+"  "+r.title+(remDone(r.id)?"  (done el yom)":"")).join("\n")+
  "\n\nKel task b link-o men el app: "+location.origin+location.pathname}
 function openReminder(id){const r=REMINDERS.find(x=>x.id===id);if(r.check)checkType=r.check;show(r.view)}
-function renderNotif(){$("notifMeta").textContent=branch+" · "+today();
+function renderNotif(){$("notifMeta").textContent=identityLine()+" · "+today();
  const rows=[];
  REMINDERS.filter(r=>remDue(r)).forEach(r=>rows.push([r.title,"Due "+remTimes()[r.id],"openReminder('"+r.id+"')"]));
  if(receivingWaiting())rows.push(["Receiving waiting",receivingWaiting()+" order / transfer","orderTab='receiving';show('orders')"]);
@@ -734,7 +743,7 @@ function itemRow(i,store,fn){const q=store[i.name]||0,nm=esc(i.name).replace(/'/
 function bump(n,d){qty[n]=Math.max(0,(qty[n]||0)+d);saveOrderDraft(false);renderOrderItems();renderOrderPreview();renderBadges()}
 function tbump(n,d){tQty[n]=Math.max(0,(tQty[n]||0)+d);renderTransferItems()}
 function cats(){return["",...new Set(ITEMS.map(i=>i.cat))]}
-function renderOrders(){$("ordersMeta").textContent=branch+" · "+today();
+function renderOrders(){$("ordersMeta").textContent=identityLine()+" · "+today();
  const tabs=[["new","New order"],["receiving","Receiving"],["history","History"],["transfer","Transfer"]];
  $("orderTabs").innerHTML=tabs.map(t=>'<button class="'+(orderTab===t[0]?"on":"")+'" onclick="orderTab=\''+t[0]+'\';renderAll()">'+
   t[1]+(t[0]==="receiving"&&receivingWaiting()?'<span class="badge">'+receivingWaiting()+"</span>":"")+"</button>").join("");
@@ -850,7 +859,7 @@ function invTypeLabel(){return invType==="weekly"?"Weekly":invType==="monthend"?
 function invDraft(d){return d.inventory.find(x=>x.branch===branch&&x.type===invType&&x.status==="draft")}
 function lastInv(d){return d.inventory.filter(x=>x.branch===branch&&x.type===invType&&x.status==="submitted").slice(-1)[0]}
 function setInvType(t){invType=t;renderAll()}
-function renderInventory(){$("invMeta").textContent=branch+" · "+today()+" · "+invTypeLabel();
+function renderInventory(){$("invMeta").textContent=identityLine()+" · "+today()+" · "+invTypeLabel();
  ["weekly","monthend","opening"].forEach(t=>$("inv-"+t).classList.toggle("on",invType===t));
  const d=db(),draft=invDraft(d),last=lastInv(d),counts=draft?draft.counts:{};
  const scoped=invItems(),v=inventoryValidate(counts,scoped);
@@ -907,7 +916,7 @@ function submitInv(){const draft=invCountsFromDom(),v=inventoryValidate(draft.co
 
 /* ---- maintenance ---- */
 function setMaintTab(t){maintTab=t;renderAll()}
-function renderMaintenance(){$("maintMeta").textContent=branch;
+function renderMaintenance(){$("maintMeta").textContent=identityLine();
  const open=db().maintenance.filter(m=>m.branch===branch&&m.status!=="done"&&m.status!=="draft");
  $("maint-open").textContent="Open · "+open.length;
  $("maint-open").classList.toggle("on",maintTab==="open");
@@ -993,6 +1002,22 @@ function clockToday(){return db().clock.filter(c=>c.branch===branch&&c.date===to
 function scheduleToday(){return db().schedule.filter(s=>s.branch===branch&&s.date===today())}
 function mySchedule(name){const n=String(name||who()||"").trim().toLowerCase();if(!n)return null;
  return scheduleToday().find(s=>String(s.who).trim().toLowerCase()===n)||null}
+function schedSel(){if(!schedDate)schedDate=today();return schedDate}
+function dStr(d){return d.getFullYear()+"-"+String(d.getMonth()+1).padStart(2,"0")+"-"+String(d.getDate()).padStart(2,"0")}
+function dParse(x){const a=String(x).split("-");return new Date(+a[0],+a[1]-1,+a[2])}
+function dAdd(x,n){const d=dParse(x);d.setDate(d.getDate()+n);return dStr(d)}
+function mondayOf(x){const d=dParse(x),dow=(d.getDay()+6)%7;d.setDate(d.getDate()-dow);return dStr(d)}
+function dayLabel(x){return ["Sun","Mon","Tue","Wed","Thu","Fri","Sat"][dParse(x).getDay()]+" "+x.slice(8,10)+"/"+x.slice(5,7)}
+function scheduleOn(date){return db().schedule.filter(s=>s.branch===branch&&s.date===date).sort((a,b)=>String(a.start).localeCompare(String(b.start)))}
+function shiftMins(s){let a=mins(s.start),b=mins(s.end);if(a==null||b==null)return null;if(b<=a)b+=1440;return[a,b]}
+function coverageOn(date){const list=scheduleOn(date).map(s=>({s:s,r:shiftMins(s)})).filter(x=>x.r);
+ if(!list.length)return[];
+ const lo=Math.floor(Math.min.apply(null,list.map(x=>x.r[0]))/60),hi=Math.ceil(Math.max.apply(null,list.map(x=>x.r[1]))/60),out=[];
+ for(let h=lo;h<hi;h++){const names=list.filter(x=>x.r[0]<(h+1)*60&&x.r[1]>h*60).map(x=>x.s.who);
+  out.push({hour:h%24,label:String(h%24).padStart(2,"0")+":00-"+String((h+1)%24).padStart(2,"0")+":00",count:names.length,names:names})}
+ return out}
+function setSchedDate(v){if(v){schedDate=v;editSchedId=null;renderClock()}}
+function moveWeek(n){schedDate=dAdd(schedSel(),n*7);editSchedId=null;renderClock()}
 function mins(hm){const a=String(hm||"").split(":");return a.length<2?null:(+a[0])*60+(+a[1])}
 function clockLocHtml(dec){
  if(clockLocStatus==="reading")return '<span class="pill">Reading location...</span>';
@@ -1013,25 +1038,44 @@ function renderClock(){$("clockMeta").textContent=today()+" · "+nowTime()+(who(
   :dec.state==="outside"?'<span class="pill red">&#9679; Outside branch · '+dec.distance+' m</span>'
   :dec.state==="unset"?'<span class="pill">Branch location ba3d ma t7addad</span>'
   :'<span class="pill grey">Location ba3d ma n2ara</span>';
- const schedHtml=sched.length?sched.map(s=>{
-   const r=recs.filter(c=>String(c.who).trim().toLowerCase()===String(s.who).trim().toLowerCase());
+ const sel=schedSel(),mon=mondayOf(sel),week=[0,1,2,3,4,5,6].map(i=>dAdd(mon,i));
+ const selSched=scheduleOn(sel),cov=coverageOn(sel);
+ const entryHtml=(x,showClock)=>{const r=showClock?recs.filter(c=>String(c.who).trim().toLowerCase()===String(x.who).trim().toLowerCase()):[];
    const cin=r.find(c=>c.kind==="in"),cout=r.find(c=>c.kind==="out");
-   return '<div class="item"><div class="nm"><b>'+esc(s.who)+'</b><span>Schedule '+esc(s.start)+' - '+esc(s.end)+
-    ' · In: '+(cin?esc(cin.at):"ba3d")+' · Out: '+(cout?esc(cout.at):"ba3d")+'</span></div>'+
-    statusPill(cin?(cout?"done":"inprogress"):"open")+
-    (isAdmin()?'<button class="btn ghost" style="width:auto;padding:6px 10px" onclick="delSchedule('+s.id+')">Delete</button>':"")+'</div>'}).join("")
-  :'<p class="small">Ma fi schedule el yom la '+esc(branch)+'. George byeb3at el schedule, w el clock in/out 7asab el schedule.</p>';
- const unsched=recs.filter(c=>!sched.some(s=>String(s.who).trim().toLowerCase()===String(c.who).trim().toLowerCase()));
+   return '<div class="item"><div class="nm"><b>'+esc(x.who)+'</b><span>'+esc(x.start)+' - '+esc(x.end)+
+    (showClock?' · In: '+(cin?esc(cin.at):"ba3d")+' · Out: '+(cout?esc(cout.at):"ba3d"):"")+'</span></div>'+
+    (isAdmin()?'<button class="btn ghost" style="width:auto;padding:6px 10px" onclick="editSchedule('+x.id+')">Edit</button>'+
+    '<button class="btn ghost" style="width:auto;padding:6px 10px" onclick="delSchedule('+x.id+')">Delete</button>':"")+'</div>'};
+ const weekHtml=week.map(d=>{const list=scheduleOn(d),c=coverageOn(d),peak=c.length?Math.max.apply(null,c.map(x=>x.count)):0;
+   return '<div style="border:1px solid #e5ddd2;border-radius:12px;padding:10px;margin:8px 0;'+(d===sel?'background:#fff4e0':'')+'">'+
+   '<button class="btn ghost" style="width:auto;padding:6px 10px" onclick="setSchedDate(\''+d+'\')">'+dayLabel(d)+(d===today()?' · Today':"")+'</button>'+
+   ' <span class="small">'+list.length+' staff · peak coverage '+peak+'/hour</span>'+
+   (list.length?list.map(x=>entryHtml(x,d===today())).join(""):'<p class="small">Ma fi schedule.</p>')+'</div>'}).join("");
+ const covHtml=cov.length?cov.map(c=>'<div class="item"><div class="nm"><b>'+c.label+'</b><span>'+esc(c.names.join(", ")||"—")+
+   '</span></div><span class="pill '+(c.count>=2?"green":c.count===1?"":"red")+'">'+c.count+' staff</span></div>').join("")
+  :'<p class="small">Ma fi coverage, ma fi schedule hal nhar.</p>';
+ const editing=editSchedId?db().schedule.find(x=>x.id===editSchedId):null;
+ const schedCard='<div class="card"><h2>Schedule · weekly</h2>'+
+  '<label>Date</label><input id="schedDatePick" type="date" value="'+sel+'" onchange="setSchedDate(this.value)">'+
+  '<div class="rowbtns"><button class="btn ghost" onclick="moveWeek(-1)">← Week</button>'+
+  '<button class="btn ghost" onclick="setSchedDate(today())">Today</button>'+
+  '<button class="btn ghost" onclick="moveWeek(1)">Week →</button></div>'+
+  '<p class="small"><b>Week:</b> Mon '+dayLabel(mon)+' → Sun '+dayLabel(week[6])+' · '+esc(branch)+'</p>'+weekHtml+
+  '<h2>Coverage per hour · '+dayLabel(sel)+'</h2>'+covHtml+
+  (mine&&sel===today()?'<p class="small"><b>Schedule-ak el yom:</b> '+esc(mine.start)+' - '+esc(mine.end)+'</p>':"")+
+  (isAdmin()?'<h2>'+(editing?"Edit schedule":"Add schedule")+'</h2>'+
+  '<label>Date</label><input id="schedFormDate" type="date" value="'+(editing?editing.date:sel)+'">'+
+  '<label>Esm el staff</label><input id="schedWho" placeholder="Esm el staff" value="'+(editing?esc(editing.who):"")+'">'+
+  '<div class="rowbtns"><span style="flex:1"><label>Start</label><input id="schedStart" type="time" value="'+(editing?editing.start:"")+'"></span>'+
+  '<span style="flex:1"><label>End</label><input id="schedEnd" type="time" value="'+(editing?editing.end:"")+'"></span></div>'+
+  '<button class="btn" onclick="addSchedule()">'+(editing?"Save changes":"Add schedule")+'</button>'+
+  (editing?'<button class="btn ghost" onclick="editSchedId=null;renderClock()">Cancel edit</button>':"")+
+  '<div class="rowbtns"><button class="btn ghost" onclick="copyWeek(-1)">Copy previous week here</button>'+
+  '<button class="btn ghost" onclick="copyWeek(1)">Copy this week to next</button></div>':"")+'</div>';
  $("clockBody").innerHTML=
   '<div class="mapbox'+(dec.state==="outside"?" out":"")+'">'+stateHtml+
   '<div class="ring"><span class="dot"></span>'+(dec.state==="outside"?'<span class="me"></span>':"")+"</div>"+
-  '<p class="small"><b>'+esc(branch)+"</b> · Radius "+dec.radius+" m</p></div>"+
-  '<div class="card"><h2>Schedule el yom</h2>'+schedHtml+
-  (mine?'<p class="small"><b>Schedule-ak:</b> '+esc(mine.start)+' - '+esc(mine.end)+'</p>':"")+
-  (isAdmin()?'<label>Esm el staff</label><input id="schedWho" placeholder="Esm el staff">'+
-  '<div class="rowbtns"><span style="flex:1"><label>Start</label><input id="schedStart" type="time"></span>'+
-  '<span style="flex:1"><label>End</label><input id="schedEnd" type="time"></span></div>'+
-  '<button class="btn ghost" onclick="addSchedule()">Add schedule</button>':"")+'</div>'+
+  '<p class="small"><b>'+esc(branch)+"</b> · Radius "+dec.radius+" m</p></div>"+schedCard+
   '<div class="card"><p><b>'+esc(who())+'</b> · '+(isAdmin()?"Admin · All branches":esc(session?session.branch:branch)+" · "+esc(role))+'</p>'+
   '<div style="margin:10px 0">'+clockLocHtml(dec)+'</div>'+
   '<button class="btn ghost" onclick="readClockPos()">Allow location · E2ra el location</button>'+
@@ -1046,11 +1090,29 @@ function renderClock(){$("clockMeta").textContent=today()+" · "+nowTime()+(who(
    statusPill(c.inside||c.manual?"done":"open")+"</div>").join("")
    :'<p class="small">Ma fi clock el yom ba3d.</p>')+
   (unsched.length?'<p class="small">'+unsched.length+' clock bala schedule.</p>':"")+'</div>'+dataDestHtml()}
-function addSchedule(){const name=($("schedWho").value||"").trim(),st=$("schedStart").value,en=$("schedEnd").value;
- if(!name||!st||!en){alert("7ot esm el staff, start w end.");return}
- const d=db();d.schedule.push({id:Date.now(),branch:branch,date:today(),who:name,start:st,end:en,by:who()});
- saveDb(d);sync(buildSchedulePayload(d.schedule[d.schedule.length-1]));toast("Schedule added · "+name+" "+st+"-"+en);renderClock()}
-function delSchedule(id){const d=db(),old=d.schedule.find(s=>s.id===id);d.schedule=d.schedule.filter(s=>s.id!==id);
+function addSchedule(){if(!isAdmin())return;const name=($("schedWho").value||"").trim(),st=$("schedStart").value,en=$("schedEnd").value,dt=$("schedFormDate").value||schedSel();
+ if(!name||!st||!en||!dt){alert("7ot date, esm el staff, start w end.");return}
+ const d=db();let rec;
+ if(editSchedId){rec=d.schedule.find(s=>s.id===editSchedId);if(!rec){editSchedId=null;renderClock();return}
+  rec.date=dt;rec.who=name;rec.start=st;rec.end=en;rec.by=who()}
+ else{rec={id:Date.now()+Math.floor(Math.random()*1000),branch:branch,date:dt,who:name,start:st,end:en,by:who()};d.schedule.push(rec)}
+ saveDb(d);sync(buildSchedulePayload(rec));schedDate=dt;editSchedId=null;
+ toast("Schedule saved · "+name+" "+dt+" "+st+"-"+en);renderClock()}
+function editSchedule(id){if(!isAdmin())return;const rec=db().schedule.find(s=>s.id===id);if(!rec)return;
+ editSchedId=id;schedDate=rec.date;renderClock();
+ const el=$("schedWho");if(el)el.scrollIntoView({behavior:"smooth",block:"center"})}
+function copyWeek(dir){if(!isAdmin())return;const mon=mondayOf(schedSel());
+ const srcMon=dir<0?dAdd(mon,-7):mon,dstMon=dir<0?mon:dAdd(mon,7);
+ const d=db(),src=d.schedule.filter(s=>s.branch===branch&&s.date>=srcMon&&s.date<=dAdd(srcMon,6));
+ if(!src.length){alert("Ma fi schedule bel week el masdar la nensa5o.");return}
+ if(!confirm("Copy "+src.length+" schedule men week "+srcMon+" la week "+dstMon+" · "+branch+"?"))return;
+ let added=0;src.forEach((x,i)=>{const nd=dAdd(x.date,dir<0?7:7);
+  const dup=d.schedule.some(s=>s.branch===branch&&s.date===nd&&String(s.who).toLowerCase()===String(x.who).toLowerCase()&&s.start===x.start&&s.end===x.end);
+  if(dup)return;const rec={id:Date.now()+i*7+Math.floor(Math.random()*1000),branch:branch,date:nd,who:x.who,start:x.start,end:x.end,by:who()};
+  d.schedule.push(rec);sync(buildSchedulePayload(rec));added++});
+ saveDb(d);schedDate=dstMon;toast(added+" schedule copied la week "+dstMon);renderClock()}
+function delSchedule(id){if(!isAdmin())return;const d=db(),old=d.schedule.find(s=>s.id===id);d.schedule=d.schedule.filter(s=>s.id!==id);
+ if(editSchedId===id)editSchedId=null;
  saveDb(d);if(old)sync({action:"scheduleDelete",branch:old.branch,date:old.date,by:who(),ref:"SCH-"+old.id,staff:old.who});renderClock()}
 function readClockPos(){
  if(!window.isSecureContext){clockLocStatus="error";clockLocMsg="El location byishtighil bass 3a https. Efta7 el link el rasmi.";renderClock();return}
@@ -1081,7 +1143,7 @@ function submitClock(kind){const cfg=clockCfg(),dec=clockMock?clockMock:clockDec
  sync(buildClockPayload(rec));renderAll()}
 
 /* ---- loyalty scan: link-out only, live staff page untouched ---- */
-function renderScan(){$("scanMeta").textContent=branch;
+function renderScan(){$("scanMeta").textContent=identityLine();
  $("loyaltyUrlText").textContent=LOYALTY_STAFF_URL}
 function openLoyalty(){window.open(LOYALTY_STAFF_URL,"_blank")}
 
@@ -1091,7 +1153,7 @@ function checkState(){try{return JSON.parse(localStorage.getItem("mo_ck_"+checkK
 function setCheck(t){checkType=t;renderAll()}
 function toggleCheck(i,el){const s=checkState();s[i]=el.checked;
  localStorage.setItem("mo_ck_"+checkKey(),JSON.stringify(s));renderChecklists()}
-function renderChecklists(){$("ckMeta").textContent=branch+" · "+today();
+function renderChecklists(){$("ckMeta").textContent=identityLine()+" · "+today();
  $("ck-opening").classList.toggle("on",checkType==="opening");
  $("ck-closing").classList.toggle("on",checkType==="closing");
  const s=checkState(),list=CHECKS[checkType],done=list.filter((_,i)=>s[i]).length;
@@ -1128,7 +1190,7 @@ const WASTE_DRINKS=["Espresso","Americano","Cappuccino","Latte","Flat White","Mo
  "Water","Sparkling Water","Full Fat Milk","Lactose Free Milk","Skim Milk","Coconut Milk","Almond Milk","Oat Milk"];
 function num(id){return parseFloat(($(id)||{}).value)||0}
 function closingDraftOf(d,date){return d.closings.find(x=>x.branch===branch&&x.date===date&&x.status==="draft")}
-function renderClosing(){$("closingMeta").textContent=branch;
+function renderClosing(){$("closingMeta").textContent=identityLine();
  const d=db(),date=($("cDate")&&$("cDate").value)||today(),o=closingDraftOf(d,date);
  $("closingBody").innerHTML=
  '<span class="pill">'+(o?"Draft · editable":"Draft jdid")+'</span><div class="card"><label>Date</label>'+
@@ -1165,7 +1227,7 @@ function correctionCard(){return'<div class="card"><h2>Correction la closing sub
  '<div class="grid2 money"><div><label>Counted USD el jdid</label><input type="number" id="corr_countUSD" inputmode="decimal"></div>'+
  '<div><label>Counted L.L. el jdid</label><input type="number" id="corr_countLL" inputmode="decimal"></div></div>'+
  '<label>Sabab el correction (lazim)</label><input id="corr_reason">'+
- '<label>Admin code</label><input type="password" id="corr_adminCode" autocomplete="off" placeholder="Admin code">'+
+ '<label>Admin code</label><div class="codefield"><span class="lock" aria-hidden="true">&#128274;</span><input type="password" id="corr_adminCode" autocomplete="off" aria-label="Admin code" placeholder="Admin code"></div>'+
  '<button class="btn" id="corr_submit" onclick="submitCorrection()">Submit correction</button></div>'}
 function closingData(){const o={branch:branch,date:($("cDate")&&$("cDate").value)||today(),who:who(),
  pettyNote:$("c_pettyNote")?$("c_pettyNote").value:"",note:$("c_note")?$("c_note").value:"",
