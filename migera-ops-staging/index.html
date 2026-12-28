@@ -401,7 +401,8 @@ function buildMaintenancePayload(m){return{action:"maintenance",branch:m.branch,
  area:m.area,equipment:m.equipment,issue:m.issue,priority:m.priority,status:m.status,
  photoName:m.photoName||"",hasPhoto:!!m.photo}}
 function buildClockPayload(c){return{action:"clock",branch:c.branch,date:c.date,by:c.who,ref:c.no,
- kind:c.kind,at:c.at,lat:c.lat,lng:c.lng,distanceM:c.distanceM,radiusM:c.radiusM,inside:c.inside}}
+ kind:c.kind,at:c.at,lat:c.lat,lng:c.lng,distanceM:c.distanceM,radiusM:c.radiusM,inside:c.inside,
+ manual:!!c.manual,accuracyM:c.accuracyM||null,scheduleStart:c.scheduleStart||"",scheduleEnd:c.scheduleEnd||""}}
 function queueAdd(q,p){return q.concat([p])}
 function isLocked(rec){return rec&&rec.status!=="draft"}
 /*PURE-END*/
@@ -415,12 +416,12 @@ let branch=localStorage.getItem("mo_branch")||"Kaslik";
 let role=localStorage.getItem("mo_role")||"staff";
 let view="home",orderTab="new",invType="weekly",invCat="",maintTab="open",checkType="opening",homeArrange=false;
 let cat="",tCat="",tTo="Dekwaneh",qty={},tQty={},waste=[],wasteCat="Food",noWaste=false;
-let clockPos=null,clockMock=null,detailOrderId=null,detailMaintId=null,maintDraft=null,dashRemote=null,dashError="";
+let clockPos=null,clockMock=null,clockLocStatus="idle",clockLocMsg="",clockAccuracy=null,clockManual=false,detailOrderId=null,detailMaintId=null,maintDraft=null,dashRemote=null,dashError="";
 
 function db(){try{const d=JSON.parse(localStorage.getItem("mo_db")||"{}");
  return{orders:d.orders||[],transfers:d.transfers||[],checks:d.checks||[],closings:d.closings||[],
-  inventory:d.inventory||[],maintenance:d.maintenance||[],clock:d.clock||[]}}
- catch(e){return{orders:[],transfers:[],checks:[],closings:[],inventory:[],maintenance:[],clock:[]}}}
+  inventory:d.inventory||[],maintenance:d.maintenance||[],clock:d.clock||[],schedule:d.schedule||[]}}
+ catch(e){return{orders:[],transfers:[],checks:[],closings:[],inventory:[],maintenance:[],clock:[],schedule:[]}}}
 function saveDb(d){localStorage.setItem("mo_db",JSON.stringify(d))}
 function esc(s){return String(s==null?"":s).replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]))}
 function toast(t){const e=$("toast");e.textContent=t;e.classList.add("show");setTimeout(()=>e.classList.remove("show"),2600)}
@@ -475,7 +476,7 @@ function show(v){if(v==="dashboard")v="home";
  ["home","orders","scan","inventory","profile"].forEach(n=>$("nav-"+n).classList.toggle("on",NAVMAP[v]===n));
  window.scrollTo(0,0);renderAll()}
 function setBranch(b){saveOrderDraft(false);saveClosingDraft(false);branch=b;localStorage.setItem("mo_branch",b);
- loadOrderDraft();renderAll()}
+ clockManual=false;loadOrderDraft();renderAll()}
 function branchSeg(el,fn){$(el).innerHTML=BRANCHES.map(b=>'<button class="'+(b===branch?"on":"")+
  '" onclick="'+fn+"('"+b+"')\">"+b+"</button>").join("")}
 function receivingWaiting(){const d=db();
@@ -734,8 +735,9 @@ function createTransfer(){const items=lines(tQty);if(!items.length){alert("7ot q
  orderTab="history";renderAll()}
 
 /* ---- jard / inventory: counting only ---- */
-const WEEKLY_CATS=["Croissant","Cookies","Cake + Muffin","Sandwich + Wrap","Salad","Milk + Dairy"];
-function invItems(){return invType==="weekly"?ITEMS.filter(i=>WEEKLY_CATS.includes(i.cat)):ITEMS}
+const WEEKLY_CATS=["Croissant","Cookies","Cake + Muffin","Sandwich + Wrap","Salad","Milk + Dairy","Drinks","Alcohol"];
+const WEEKLY_EXCLUDE=["Ice","Hot Milk"]; /* weekly Drinks = water + bottled/ready-to-drink only */
+function invItems(){return invType==="weekly"?ITEMS.filter(i=>WEEKLY_CATS.includes(i.cat)&&!WEEKLY_EXCLUDE.includes(i.name)):ITEMS}
 function invTypeLabel(){return invType==="weekly"?"Weekly":invType==="monthend"?"Month-end · all items":"Opening"}
 function invDraft(d){return d.inventory.find(x=>x.branch===branch&&x.type===invType&&x.status==="draft")}
 function lastInv(d){return d.inventory.filter(x=>x.branch===branch&&x.type===invType&&x.status==="submitted").slice(-1)[0]}
@@ -827,6 +829,8 @@ function renderMaintNew(){if(!maintDraft){newMaint();return}const m=maintDraft;
   p[0].toUpperCase()+p.slice(1)+"</button>").join("")+"</div></div>"+
  '<div class="rowbtns"><button class="btn ghost" onclick="saveMaintDraft(true)">Save draft</button>'+
  '<button class="btn" onclick="submitMaint()">Submit request</button></div>'+
+ '<div class="rowbtns"><button class="btn ghost" onclick="copyMaintText()">Copy text</button>'+
+ '<button class="btn wa" onclick="waMaint()">Eb3at 3al WhatsApp</button></div>'+
  '<button class="btn ghost" onclick="show(\'maintenance\')">Back</button>'}
 function readMaintForm(){if(!$("m_equipment"))return;
  maintDraft.area=$("m_area").value;maintDraft.equipment=$("m_equipment").value.trim();
@@ -842,12 +846,21 @@ function saveMaintDraft(tell){readMaintForm();const d=db();
  const i=d.maintenance.findIndex(m=>m.id===maintDraft.id);
  if(i>=0)d.maintenance[i]=maintDraft;else d.maintenance.push(maintDraft);
  saveDb(d);if(tell)toast("Draft saved, byedal hon");renderBadges()}
+function maintText(m){return "Maintenance "+m.no+"\nBranch: "+m.branch+"\nDate: "+m.date+
+ "\nArea: "+m.area+"\nEquipment: "+m.equipment+"\nIssue: "+m.issue+
+ "\nPriority: "+m.priority+"\nStatus: "+m.status+(m.who?"\nBy: "+m.who:"")+
+ (m.photoName?"\nPhoto: "+m.photoName+" (attach photo in WhatsApp)":"")}
+function copyText(t,label){if(navigator.clipboard&&navigator.clipboard.writeText)
+  navigator.clipboard.writeText(t).then(()=>toast(label+" copied"));else prompt("Copy "+label,t)}
+function copyMaintText(id){if(id){const m=db().maintenance.find(x=>x.id===id);if(m)copyText(maintText(m),"Maintenance text");return}
+ readMaintForm();copyText(maintText(maintDraft),"Maintenance text")}
+function waMaint(id){if(id){const m=db().maintenance.find(x=>x.id===id);if(m)wa(maintText(m));return}
+ readMaintForm();wa(maintText(maintDraft))}
 function submitMaint(){readMaintForm();
  if(!maintDraft.equipment||!maintDraft.issue){alert("7ot el equipment w el issue awwal.");return}
  maintDraft.status="open";maintDraft.date=today();saveMaintDraft(false);
- toast("Request submitted · locked");sync(buildMaintenancePayload(maintDraft));
- wa("Maintenance "+maintDraft.no+"\nBranch: "+branch+"\nArea: "+maintDraft.area+"\nEquipment: "+
-  maintDraft.equipment+"\nIssue: "+maintDraft.issue+"\nPriority: "+maintDraft.priority);
+ toast("Request submitted \u00b7 locked");sync(buildMaintenancePayload(maintDraft));
+ wa(maintText(maintDraft));
  maintDraft=null;maintTab="open";show("maintenance")}
 function openMaint(id){detailMaintId=id;show("maintdetail")}
 function renderMaintDetail(){const m=db().maintenance.find(x=>x.id===detailMaintId);
@@ -859,7 +872,9 @@ function renderMaintDetail(){const m=db().maintenance.find(x=>x.id===detailMaint
   '<p class="small">By '+esc(m.who||"")+"</p></div>"+
   (m.status==="open"?'<button class="btn" onclick="setMaintStatus(\'inprogress\')">Start · In progress</button>':"")+
   (m.status!=="done"?'<button class="btn green" onclick="setMaintStatus(\'done\')">Mark done</button>':"")+
-  '<button class="btn ghost" onclick="show(\'maintenance\')">Back</button>'}
+  '<div class="rowbtns"><button class="btn ghost" onclick="copyMaintText('+m.id+')">Copy text</button>'+
+ '<button class="btn wa" onclick="waMaint('+m.id+')">Eb3at 3al WhatsApp</button></div>'+
+ '<button class="btn ghost" onclick="show(\'maintenance\')">Back</button>'}
 function setMaintStatus(s){const d=db(),m=d.maintenance.find(x=>x.id===detailMaintId);if(!m)return;
  m.status=s;m.statusAt=today();saveDb(d);toast("Status: "+s);
  sync({action:"maintenanceStatus",branch:m.branch,date:today(),by:who(),ref:m.no,status:s});renderAll()}
@@ -867,40 +882,96 @@ function setMaintStatus(s){const d=db(),m=d.maintenance.find(x=>x.id===detailMai
 /* ---- clock: geographic, config placeholders ---- */
 function clockCfg(){const all=window.MIGERA_OPS_BRANCH_GEO||{};return all[branch]||{lat:null,lng:null,radiusM:100}}
 function clockToday(){return db().clock.filter(c=>c.branch===branch&&c.date===today())}
+function scheduleToday(){return db().schedule.filter(s=>s.branch===branch&&s.date===today())}
+function mySchedule(name){const n=String(name||who()||"").trim().toLowerCase();if(!n)return null;
+ return scheduleToday().find(s=>String(s.who).trim().toLowerCase()===n)||null}
+function mins(hm){const a=String(hm||"").split(":");return a.length<2?null:(+a[0])*60+(+a[1])}
+function clockLocHtml(dec){
+ if(clockLocStatus==="reading")return '<span class="pill">Reading location...</span>';
+ if(clockLocStatus==="error")return '<span class="pill red">Location error</span><p class="small">'+esc(clockLocMsg)+'</p>';
+ if(clockPos)return '<span class="pill green">Location read'+(clockAccuracy!=null?" · accuracy "+Math.round(clockAccuracy)+" m":"")+'</span>'+
+  (dec.state==="unset"?'<p class="small">Branch coordinates ba3d ma t7addado, distance ma byin7asab. Staging: confirm manual ta7t.</p>':
+   dec.state==="inside"?'<p class="small">Inside branch · '+dec.distance+' m men el branch (radius '+dec.radius+' m).</p>':
+   '<p class="small">Outside branch · '+dec.distance+' m men el branch (radius '+dec.radius+' m).</p>');
+ return '<span class="pill grey">Location ba3d ma n2ara</span><p class="small">Ekbas Allow location, w ekhtar Allow bel telephone.</p>'}
 function renderClock(){$("clockMeta").textContent=today()+" · "+nowTime();
  branchSeg("clockBranchSeg","setBranch");
  const cfg=clockCfg(),dec=clockMock?clockMock:clockDecision(cfg,clockPos);
- const recs=clockToday(),last=recs.slice(-1)[0],nextKind=last&&last.kind==="in"?"out":"in";
+ const recs=clockToday(),sched=scheduleToday(),mine=mySchedule();
+ const myRecs=recs.filter(c=>String(c.who).trim().toLowerCase()===String(who()||"").trim().toLowerCase());
+ const last=(who()?myRecs:recs).slice(-1)[0],nextKind=last&&last.kind==="in"?"out":"in";
+ const canClock=dec.inside||(STAGING&&clockManual);
  const stateHtml=dec.state==="inside"?'<span class="pill green">&#9679; Inside branch · '+dec.distance+' m</span>'
   :dec.state==="outside"?'<span class="pill red">&#9679; Outside branch · '+dec.distance+' m</span>'
-  :dec.state==="unset"?'<span class="pill">Location el branch ba3d ma t7addad</span>'
+  :dec.state==="unset"?'<span class="pill">Branch location ba3d ma t7addad</span>'
   :'<span class="pill grey">Location ba3d ma n2ara</span>';
+ const schedHtml=sched.length?sched.map(s=>{
+   const r=recs.filter(c=>String(c.who).trim().toLowerCase()===String(s.who).trim().toLowerCase());
+   const cin=r.find(c=>c.kind==="in"),cout=r.find(c=>c.kind==="out");
+   return '<div class="item"><div class="nm"><b>'+esc(s.who)+'</b><span>Schedule '+esc(s.start)+' - '+esc(s.end)+
+    ' · In: '+(cin?esc(cin.at):"ba3d")+' · Out: '+(cout?esc(cout.at):"ba3d")+'</span></div>'+
+    statusPill(cin?(cout?"done":"inprogress"):"open")+
+    (isAdmin()?'<button class="btn ghost" style="width:auto;padding:6px 10px" onclick="delSchedule('+s.id+')">Delete</button>':"")+'</div>'}).join("")
+  :'<p class="small">Ma fi schedule el yom la '+esc(branch)+'. George byeb3at el schedule, w el clock in/out 7asab el schedule.</p>';
+ const unsched=recs.filter(c=>!sched.some(s=>String(s.who).trim().toLowerCase()===String(c.who).trim().toLowerCase()));
  $("clockBody").innerHTML=
   '<div class="mapbox'+(dec.state==="outside"?" out":"")+'">'+stateHtml+
   '<div class="ring"><span class="dot"></span>'+(dec.state==="outside"?'<span class="me"></span>':"")+"</div>"+
   '<p class="small"><b>'+esc(branch)+"</b> · Radius "+dec.radius+" m</p></div>"+
-  '<div class="card"><label>Esmak</label><input id="clockWho" value="'+esc(who())+'" placeholder="Esmak hon">'+
+  '<div class="card"><h2>Schedule el yom</h2>'+schedHtml+
+  (mine?'<p class="small"><b>Schedule-ak:</b> '+esc(mine.start)+' - '+esc(mine.end)+'</p>':"")+
+  '<label>Esm el staff</label><input id="schedWho" placeholder="Esm el staff">'+
+  '<div class="rowbtns"><span style="flex:1"><label>Start</label><input id="schedStart" type="time"></span>'+
+  '<span style="flex:1"><label>End</label><input id="schedEnd" type="time"></span></div>'+
+  '<button class="btn ghost" onclick="addSchedule()">Add schedule</button></div>'+
+  '<div class="card"><label>Esmak</label><input id="clockWho" value="'+esc(who())+'" placeholder="Esmak hon" onchange="localStorage.setItem(\'mo_who\',this.value.trim());renderClock()">'+
   '<label>Staff code</label><input id="clockCode" type="password" autocomplete="off" placeholder="Staff code" value="'+esc(staffCode())+'">'+
-  '<button class="btn ghost" onclick="readClockPos()">E2ra el location</button>'+
-  '<button class="btn green" '+(dec.inside?"":"disabled")+' onclick="submitClock(\''+nextKind+'\')">Clock '+nextKind+"</button></div>"+
-  (recs.length?'<div class="card"><h2>El yom</h2>'+recs.map(c=>'<div class="item"><div class="nm"><b>Clock '+esc(c.kind)+
-   "</b><span>"+esc(c.who)+" · "+esc(c.at)+"</span></div>"+statusPill(c.inside?"done":"open")+"</div>").join("")+"</div>"
-   :'<div class="card empty"><b>Ma fi clock el yom</b></div>')}
-function readClockPos(){if(!navigator.geolocation){alert("El telephone ma bya3te location hon.");return}
+  '<div style="margin:10px 0">'+clockLocHtml(dec)+'</div>'+
+  '<button class="btn ghost" onclick="readClockPos()">Allow location · E2ra el location</button>'+
+  (STAGING?'<label style="display:flex;gap:8px;align-items:center;margin-top:10px"><input type="checkbox" style="width:auto" '+(clockManual?"checked":"")+
+   ' onchange="clockManual=this.checked;renderClock()"> Ana bel branch (staging test, manual confirm)</label>':"")+
+  '<button class="btn green" '+(canClock?"":"disabled")+' onclick="submitClock(\''+nextKind+'\')">Clock '+nextKind+"</button>"+
+  (canClock?"":'<p class="small">El clock byifta7 bass lama el location yikoun inside el branch'+(STAGING?", aw manual confirm bel staging.":".")+'</p>')+'</div>'+
+  '<div class="card"><h2>Attendance el yom</h2>'+
+  (recs.length?recs.map(c=>'<div class="item"><div class="nm"><b>'+esc(c.who)+' · Clock '+esc(c.kind)+
+   "</b><span>"+esc(c.at)+(c.scheduleStart?" · Schedule "+esc(c.scheduleStart)+"-"+esc(c.scheduleEnd):" · No schedule")+
+   (c.manual?" · Manual staging":c.distanceM!=null?" · "+c.distanceM+" m":"")+"</span></div>"+
+   statusPill(c.inside||c.manual?"done":"open")+"</div>").join("")
+   :'<p class="small">Ma fi clock el yom ba3d.</p>')+
+  (unsched.length?'<p class="small">'+unsched.length+' clock bala schedule.</p>':"")+'</div>'}
+function addSchedule(){const name=($("schedWho").value||"").trim(),st=$("schedStart").value,en=$("schedEnd").value;
+ if(!name||!st||!en){alert("7ot esm el staff, start w end.");return}
+ const d=db();d.schedule.push({id:Date.now(),branch:branch,date:today(),who:name,start:st,end:en,by:who()});
+ saveDb(d);toast("Schedule added · "+name+" "+st+"-"+en);renderClock()}
+function delSchedule(id){const d=db();d.schedule=d.schedule.filter(s=>s.id!==id);saveDb(d);renderClock()}
+function readClockPos(){
+ if(!window.isSecureContext){clockLocStatus="error";clockLocMsg="El location byishtighil bass 3a https. Efta7 el link el rasmi.";renderClock();return}
+ if(!navigator.geolocation){clockLocStatus="error";clockLocMsg="El telephone / browser ma bya3te location hon.";renderClock();return}
+ clockLocStatus="reading";clockLocMsg="";renderClock();
  navigator.geolocation.getCurrentPosition(p=>{clockMock=null;
-  clockPos={lat:p.coords.latitude,lng:p.coords.longitude};renderClock()},
-  ()=>alert("Location ma n2ara. Esma7 lal location w jarreb marra tene."),
-  {enableHighAccuracy:true,timeout:10000})}
+   clockPos={lat:p.coords.latitude,lng:p.coords.longitude};clockAccuracy=p.coords.accuracy;
+   clockLocStatus="ok";clockLocMsg="";renderClock()},
+  e=>{clockLocStatus="error";
+   clockLocMsg=e.code===1?"Location denied. Settings > Safari/Chrome > Location > Allow, ba3den jarreb marra tene.":
+    e.code===2?"Location ma la2a signal. Jarreb barra aw 7add el beb.":
+    e.code===3?"Location akhad wa2t ktir (timeout). Jarreb marra tene.":
+    "Location ma n2ara. Esma7 lal location w jarreb marra tene.";
+   renderClock()},
+  {enableHighAccuracy:true,timeout:15000,maximumAge:0})}
 function submitClock(kind){const cfg=clockCfg(),dec=clockMock?clockMock:clockDecision(cfg,clockPos);
- if(!dec.inside){alert("Clock bass men da5el el branch.");return}
+ const manual=STAGING&&clockManual&&!dec.inside;
+ if(!dec.inside&&!manual){alert("Clock bass men da5el el branch. E2ra el location awwal.");return}
  const name=($("clockWho").value||"").trim(),code=$("clockCode").value;
  if(!name){alert("7ot esmak awwal.");return}
  if(!code){alert("7ot el staff code awwal.");return}
+ const sched=mySchedule(name);
+ if(scheduleToday().length&&!sched&&!confirm("Ma fi schedule la "+name+" el yom bel "+branch+". Tekammel clock bala schedule?"))return;
  localStorage.setItem("mo_who",name);localStorage.setItem("mo_code",code);
  const d=db(),rec={id:Date.now(),no:"CLK-"+(1001+d.clock.length),branch:branch,date:today(),who:name,
   kind:kind,at:nowTime(),lat:clockPos?clockPos.lat:null,lng:clockPos?clockPos.lng:null,
-  distanceM:dec.distance,radiusM:dec.radius,inside:true};
- d.clock.push(rec);saveDb(d);toast("Clock "+kind+" · "+rec.at);
+  distanceM:dec.distance,radiusM:dec.radius,inside:!!dec.inside,manual:manual,
+  accuracyM:clockAccuracy,scheduleStart:sched?sched.start:"",scheduleEnd:sched?sched.end:""};
+ d.clock.push(rec);saveDb(d);toast("Clock "+kind+" · "+rec.at+(manual?" · manual staging":""));
  sync(buildClockPayload(rec));renderAll()}
 
 /* ---- loyalty scan: link-out only, live staff page untouched ---- */
