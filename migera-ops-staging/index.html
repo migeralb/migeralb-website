@@ -548,7 +548,7 @@ function staffMgmtHtml(){if(!isAdmin())return "";
  const e=staffEditId?list.find(x=>String(x.code)===String(staffEditId)):null;
  return '<div class="card"><h2>Staff w codes</h2>'+
  (STAGING?'<p class="small">Staging: el list 3a hal telephone bass. Live: Staff tab bel sheet, el admin byidabbir hon w byerou7 3al backend.</p>':"")+
- rows+
+ rows+importCard('staff')+
  '<label>Esm el staff</label><input id="st_name" value="'+esc(e?e.name:"")+'" placeholder="Esm el staff">'+
  '<label>Branch</label><select id="st_branch">'+BRANCHES.concat(["All"]).map(b=>'<option '+(e&&e.branch===b?"selected":"")+'>'+b+'</option>').join("")+'</select>'+
  '<label>Role</label><select id="st_role"><option value="staff" '+(e&&e.role==="staff"?"selected":"")+'>Staff</option><option value="admin" '+(e&&e.role==="admin"?"selected":"")+'>Admin</option></select>'+
@@ -770,8 +770,7 @@ function renderOrderNew(){const o=draftOf(db(),branch);
  '<div class="card"><label>Date</label><input type="date" id="odate" value="'+(o&&o.date?o.date:today())+'">'+
  '<label>Search</label><input type="search" id="orderSearch" placeholder="Item..." oninput="renderOrderItems()">'+
  '<div class="tabs" id="orderCats">'+cats().map(c=>'<button class="'+(cat===c?"on":"")+'" onclick="cat=\''+esc(c).replace(/'/g,"\\'")+'\';renderOrderNew()">'+(c||"Kel shi")+"</button>").join("")+"</div></div>"+
- '<div class="card"><b>Paste talab WhatsApp</b><textarea id="paste" rows="4" placeholder="Item quantity, kel wahad 3a satr"></textarea>'+
- '<button class="btn ghost" onclick="pasteOrder()">7awwel w zid 3al order</button></div>'+
+ importCard('order')+
  '<div id="orderItems"></div>'+
  '<div class="card"><h2>Preview · by supplier</h2><pre id="orderPreview"></pre>'+
  '<div class="rowbtns"><button class="btn ghost" onclick="saveOrderDraft(true);renderAll()">Save draft</button>'+
@@ -829,11 +828,11 @@ function recvForm(kind,id,items){return items.map((x,i)=>'<div class="recvrow"><
 function renderReceiving(){const d=db();let h="";
  d.orders.filter(o=>o.branch===branch&&o.status==="submitted").forEach(o=>{
   h+='<div class="card"><b>'+esc(o.no)+" · "+esc(o.branch)+"</b> "+statusPill(o.status)+
-   '<p class="small">'+esc(o.date||"")+" · "+esc(o.who||"")+"</p>"+recvForm("o",o.id,o.items)+
+   '<p class="small">'+esc(o.date||"")+" · "+esc(o.who||"")+"</p>"+recvForm("o",o.id,o.items)+importCard('recv:o:'+o.id)+
    '<button class="btn green" onclick="confirmRecv(\'o\','+o.id+')">Confirm receiving</button></div>'});
  d.transfers.filter(t=>t.to===branch&&t.status==="transit").forEach(t=>{
   h+='<div class="card"><b>'+esc(t.no)+" · "+esc(t.from)+" la "+esc(t.to)+"</b> "+statusPill(t.status)+
-   '<p class="small">'+esc(t.date)+"</p>"+recvForm("t",t.id,t.items)+
+   '<p class="small">'+esc(t.date)+"</p>"+recvForm("t",t.id,t.items)+importCard('recv:t:'+t.id)+
    '<button class="btn green" onclick="confirmRecv(\'t\','+t.id+')">Confirm receiving</button></div>'});
  $("orderTabBody").innerHTML=h||'<div class="card empty"><div class="big">&#10003;</div><b>Ma fi shi la el receiving</b>Bas yousal order aw transfer, byebayyen hon.</div>'}
 function confirmRecv(kind,id){const d=db();
@@ -841,7 +840,7 @@ function confirmRecv(kind,id){const d=db();
  o.items.forEach((x,i)=>{x.received=parseFloat($("recv-"+kind+"-"+id+"-"+i).value)||0});
  o.status="received";o.receivedAt=today();saveDb(d);toast("Receiving confirmed");
  sync(buildReceivingPayload(o,who(),today()));orderTab="history";renderAll()}
-function parseImportLine(raw){
+function parseImportLine(raw,allowZero){
  let line=String(raw||"").trim();
  line=line.replace(/^\[[^\]]*\]\s*[^:]{0,40}:\s*/,"").replace(/^\d{1,2}[\/\-.]\d{1,2}(?:[\/\-.]\d{2,4})?,?\s*\d{1,2}:\d{2}(?:\s*[AP]M)?\s*[-–]?\s*[^:]{0,40}:\s*/i,"");
  line=line.replace(/^[•\-*–—·]+\s*/,"").replace(/^\d+[.)]\s*/,"").trim();
@@ -854,15 +853,15 @@ function parseImportLine(raw){
  else if(m=line.match(/^(\d+(?:[.,]\d+)?)\s+(.+)$/)){q=num(m[1]);name=m[2]}
  else if(m=line.match(/^(.+?)\s*(?:x|×|\*|:|=|-)\s*(\d+(?:[.,]\d+)?)\s*(?:pcs?|pieces?|box(?:es)?|pack(?:s)?|kg|g|l|liters?|bottles?|cans?)?\.?$/i)){name=m[1];q=num(m[2])}
  else if(m=line.match(/^(.+?)\s+(\d+(?:[.,]\d+)?)\s*(?:pcs?|pieces?|box(?:es)?|pack(?:s)?|kg|g|l|liters?|bottles?|cans?)?\.?$/i)){name=m[1];q=num(m[2])}
- else{name=line;q=1}
+ else{name=line;q=allowZero?"":1}
  name=name.replace(/\s*(?:pcs?|pieces?|box(?:es)?|pack(?:s)?)\.?$/i,"").trim();
- if(!name||!(q>0))return null;
+ if(!name||q==null||q<0||(!allowZero&&!(q>0)))return null;
  return{raw:line,name:matchItem(name)||"",q:q,guess:name}}
-function parseTransferImport(text){
+function parseTransferImport(text,allowZero){
  const rows=[];
  String(text||"").split(/\n+/).forEach(part=>{
   const bits=!part.trim().startsWith("[")&&part.split(/[,;]+/).filter(x=>/\d/.test(x)&&/[A-Za-z]/.test(x)).length>1?part.split(/[,;]+/):[part];
-  bits.forEach(b=>{const r=parseImportLine(b);if(r)rows.push(r)})});
+  bits.forEach(b=>{const r=parseImportLine(b,allowZero);if(r)rows.push(r)})});
  return rows}
 function readTransferImport(){
  tImportText=($("tImport")||{}).value||"";
@@ -915,16 +914,8 @@ function importPreviewHtml(){
 function renderTransfer(){
  $("orderTabBody").innerHTML='<div class="card" style="padding-top:18px"><h2>Transfer men Kaslik</h2><label>La ayya branch?</label>'+
  '<div class="seg">'+["Dekwaneh","Jounieh"].map(b=>'<button class="'+(tTo===b?"on":"")+'" onclick="tTo=\''+b+'\';renderTransfer()">'+b+"</button>").join("")+"</div>"+
- '<h2 style="margin-top:18px">Elza2 lista aw soura</h2>'+
- '<p class="small">George ma lazem yfattesh item item. Elza2 lista WhatsApp, aw 7ot screenshot / photo, w el system bya3mel preview la tzabbto.</p>'+
- '<textarea id="tImport" rows="6" placeholder="5 x Croissant Cheese&#10;Croissant Chocolate 3&#10;2 x Water" oninput="tImportText=this.value">'+esc(tImportText)+'</textarea>'+
- '<div class="rowbtns"><button class="btn ghost" onclick="readTransferImport()">E2ra el lista</button>'+
- '<label class="btn ghost filebtn" style="margin:0">'+(tOcrBusy?"3am ne2ra...":"Screenshot / photo")+
- '<input type="file" accept="image/*" style="display:none" onchange="transferPhoto(this)"></label></div>'+
- (tOcrThumb?'<img class="ocrthumb" src="'+tOcrThumb+'" alt="Transfer photo">':"")+
- (tOcrStatus?'<p class="small" id="tOcrStatus">'+esc(tOcrStatus)+'</p>':"")+
- '<label>Aw fattesh item item</label><input type="search" id="tSearch" placeholder="Item..." oninput="renderTransferItems()"></div>'+
- importPreviewHtml()+
+ '</div>'+importCard('transfer')+
+ '<div class="card"><label>Aw fattesh item item</label><input type="search" id="tSearch" placeholder="Item..." oninput="renderTransferItems()"></div>'+
  '<div id="tItems"></div><div class="card"><pre id="tPreview">Ma fi shi ba3d.</pre>'+
  '<button class="btn" onclick="createTransfer()">Eb3at transfer (in transit)</button></div>';
  renderTransferItems()}
@@ -940,6 +931,433 @@ function createTransfer(){const items=lines(tQty);if(!items.length){alert("7ot q
   date:today(),who:who(),status:"transit",items:items};
  d.transfers.push(t);saveDb(d);tQty={};toast(t.no+" in transit \u00b7 bel system");sync(buildTransferPayload(t));
  orderTab="history";renderAll()}
+
+
+/* ---- generic import: paste/WhatsApp, photo OCR, PDF, Excel/CSV ----
+   Every context: extract text -> parse -> editable preview -> confirm.
+   Nothing is added/submitted before confirm. Submit stays system-only. */
+const IMP={};
+const IMP_CFG={
+ order:{t:"Import el order",h:"Elza2 lista WhatsApp, aw 7ot screenshot / photo / PDF / Excel / CSV. Preview la tzabbet abel ma tzid 3al order.",ph:"5 x Croissant Cheese\nCroissant Chocolate 3\nWater 2",confirm:"Confirm w zid 3al order"},
+ transfer:{t:"Import el transfer",h:"Elza2 lista WhatsApp, aw 7ot screenshot / photo / PDF / Excel / CSV. Preview la tzabbet abel ma tzid 3al transfer.",ph:"5 x Croissant Cheese\nCroissant Chocolate 3\n2 x Water",confirm:"Confirm w zid 3al transfer"},
+ jard:{t:"Import el Jard",h:"Elza2 el counts, aw 7ot screenshot / photo / PDF / Excel / CSV. El quantity hon hiyye el count el mawjoud (0 = ma fi). Preview la tzabbet abel ma yenzal 3al Jard.",ph:"Croissant Cheese: 12\nWater 24\nMilk: 0",confirm:"Confirm w nazzel 3al Jard"},
+ schedule:{t:"Import el schedule",h:"Elza2 schedule WhatsApp, aw 7ot screenshot / photo / PDF / Excel / CSV. Kel satr: esm, date aw nhar, start-end, branch eza mawjoud. Bala date = el nhar el m5tar fo2. Preview la tzabbet abel ma yenzad.",ph:"Sara 2026-12-29 08:00-16:00 Kaslik\nKarim Tue 9-17 Dekwaneh\nMaya 30/12 07:30-15:30",confirm:"Confirm w zid el schedule"},
+ maint:{t:"Import maintenance",h:"Elza2 requests WhatsApp, aw 7ot screenshot / photo / PDF / Excel / CSV. Kel satr request: equipment | issue | priority | area. Preview la tzabbet, el confirm bya3mel requests open bel system.",ph:"Espresso machine | steam da3if | urgent | Bar\nFridge | ma 3am ybarred | normal | Kitchen",confirm:"Confirm w a3mel el requests"},
+ checklist:{t:"Import el checklist",h:"Elza2 checklist WhatsApp, aw 7ot screenshot / photo / PDF / Excel / CSV. El satr el m3allam ✓ aw [x] byit3allam done. Preview la tzabbet abel ma yit3allam.",ph:"[x] El machine jehze w naddafe\n✓ El halib w el dates\n[ ] POS w el cash jehzin",confirm:"Confirm w 3allim el checklist"},
+ closing:{t:"Import el closing",h:"Elza2 closing WhatsApp, aw 7ot screenshot / photo / PDF / Excel / CSV men el POS. Fields label: value, w wastage ta7t satr Wastage:. Preview la tzabbet abel ma yenzal 3al draft, ma byitba3at shi.",ph:"Net sales LL: 12500000\nCash USD: 120\nADT: 85\nWastage:\n2 x Croissant Cheese expired",confirm:"Confirm w nazzel 3al closing draft"},
+ staff:{t:"Import staff w codes",h:"Elza2 lista staff, aw 7ot screenshot / photo / PDF / Excel / CSV. Kel satr: esm | code | branch. Admin bass Elie / George / Michel. Preview la tzabbet abel ma yenzado.",ph:"Sara | 1234 | Kaslik\nKarim | 2345 | Dekwaneh",confirm:"Confirm w zid el staff"}};
+function impCfg(ctx){return IMP_CFG[ctx]||{t:"Import el receiving",h:"Elza2 lista el receiving, aw 7ot screenshot / photo / PDF / Excel / CSV. Preview la tzabbet abel ma yenzal 3al received quantities.",ph:"Croissant Cheese 5\nWater 2",confirm:"Confirm w nazzel el received"}}
+function impState(ctx){if(!IMP[ctx])IMP[ctx]={text:"",rows:[],status:"",thumb:"",busy:false};return IMP[ctx]}
+function impRerender(ctx){
+ if(ctx==="order"||ctx==="transfer"||ctx.startsWith("recv:"))renderOrders();
+ else if(ctx==="jard")renderInventory();
+ else if(ctx==="schedule")renderClock();
+ else if(ctx==="maint")renderMaintNew();
+ else if(ctx==="checklist")renderChecklists();
+ else if(ctx==="closing")renderClosing();
+ else if(ctx==="staff")renderProfile();
+ else renderAll()}
+function importCard(ctx){const st=impState(ctx),c=impCfg(ctx),id="imp-"+ctx.replace(/[^a-z0-9]/gi,"-");
+ return '<div class="card"><h2>'+esc(c.t)+'</h2><p class="small">'+esc(c.h)+'</p>'+
+ '<textarea id="'+id+'" rows="5" placeholder="'+esc(c.ph)+'" oninput="impState(\''+ctx+'\').text=this.value">'+esc(st.text)+'</textarea>'+
+ '<div class="rowbtns"><button class="btn ghost" onclick="impRead(\''+ctx+'\')">E2ra el lista</button>'+
+ '<label class="btn ghost filebtn" style="margin:0">'+(st.busy?"3am ne2ra...":"Photo / PDF / Excel")+
+ '<input type="file" accept="image/*,.pdf,.xlsx,.xls,.csv,.tsv,.txt" style="display:none" onchange="impFile(\''+ctx+'\',this)"></label></div>'+
+ (st.thumb?'<img class="ocrthumb" src="'+st.thumb+'" alt="Import photo">':"")+
+ (st.status?'<p class="small" id="'+id+'-status">'+esc(st.status)+'</p>':"")+
+ impPreviewHtml(ctx)+"</div>"}
+function impSet(ctx,i,field,val){const r=impState(ctx).rows[i];if(!r)return;
+ r[field]=(field==="q"||field==="value")?(val===""?"":Math.max(0,parseFloat(val)||0)):val;
+ if(ctx==="checklist"&&field==="idx")r.idx=val===""?"":parseInt(val,10)}
+function impCapture(ctx){try{
+ if(ctx==="maint"&&typeof readMaintForm==="function")readMaintForm();
+ else if(ctx==="closing"&&typeof saveClosingDraft==="function")saveClosingDraft(false);
+ else if(ctx==="jard"&&typeof invCountsFromDom==="function")invCountsFromDom();
+ else if(ctx.startsWith("recv:")){const p=ctx.split(":"),d=db();
+  const o=p[1]==="o"?d.orders.find(x=>String(x.id)===p[2]):d.transfers.find(x=>String(x.id)===p[2]);
+  if(o)o.items.forEach((x,i)=>{const el=$("recv-"+p[1]+"-"+p[2]+"-"+i);if(el)x.received=parseFloat(el.value)||0})}
+}catch(err){}}
+function impDel(ctx,i){impCapture(ctx);impState(ctx).rows.splice(i,1);impRerender(ctx)}
+function impOpts(list,cur){return list.map(o=>{const v=Array.isArray(o)?o[0]:o,l=Array.isArray(o)?o[1]:o;
+ return '<option value="'+esc(v)+'"'+(String(v)===String(cur)?" selected":"")+">"+esc(l)+"</option>"}).join("")}
+function impPreviewHtml(ctx){const st=impState(ctx);if(!st.rows.length)return "";
+ const c=impCfg(ctx);
+ let body="";
+ if(ctx==="order"||ctx==="transfer"||ctx==="jard"||ctx.startsWith("recv:")){
+  body=st.rows.map((r,i)=>'<div class="importrow'+(r.name?"":" unknown")+'"><div class="importraw">'+esc(r.raw)+
+   (r.name?"":' · <b>ma t3arraf, ekhtar:</b>')+'</div><div><label>Item</label><select onchange="impSet(\''+ctx+'\','+i+',\'name\',this.value)">'+
+   impOpts([""].concat(ITEMS.map(x=>x.name)),r.name)+'</select></div>'+
+   '<div><label>'+(ctx==="jard"?"Count":"Qty")+'</label><input type="number" inputmode="decimal" min="0" step="any" value="'+(r.q===""?"":r.q)+'" onchange="impSet(\''+ctx+'\','+i+',\'q\',this.value)"></div>'+
+   '<button class="del" aria-label="Delete row" onclick="impDel(\''+ctx+'\','+i+')">&times;</button></div>').join("");
+  /* fix first empty option label */
+  body=body.replace(/<option value=""( selected)?><\/option>/g,'<option value=""$1>Ekhtar item...</option>');
+ }else if(ctx==="schedule"){
+  body=st.rows.map((r,i)=>'<div class="importrow'+(r.who&&r.start&&r.end?"":" unknown")+'"><div class="importraw">'+esc(r.raw)+'</div>'+
+   '<div><label>Esm el staff</label><input value="'+esc(r.who)+'" onchange="impSet(\'schedule\','+i+',\'who\',this.value)"></div>'+
+   '<button class="del" aria-label="Delete row" onclick="impDel(\'schedule\','+i+')">&times;</button>'+
+   '<div class="grid2" style="grid-column:1/-1"><span><label>Date</label><input type="date" value="'+esc(r.date)+'" onchange="impSet(\'schedule\','+i+',\'date\',this.value)"></span>'+
+   '<span><label>Branch</label><select onchange="impSet(\'schedule\','+i+',\'branch\',this.value)">'+impOpts(BRANCHES,r.branch)+'</select></span>'+
+   '<span><label>Start</label><input type="time" value="'+esc(r.start)+'" onchange="impSet(\'schedule\','+i+',\'start\',this.value)"></span>'+
+   '<span><label>End</label><input type="time" value="'+esc(r.end)+'" onchange="impSet(\'schedule\','+i+',\'end\',this.value)"></span></div></div>').join("");
+ }else if(ctx==="maint"){
+  body=st.rows.map((r,i)=>'<div class="importrow'+(r.equipment&&r.issue?"":" unknown")+'"><div class="importraw">'+esc(r.raw)+'</div>'+
+   '<div><label>Equipment</label><input value="'+esc(r.equipment)+'" onchange="impSet(\'maint\','+i+',\'equipment\',this.value)"></div>'+
+   '<button class="del" aria-label="Delete row" onclick="impDel(\'maint\','+i+')">&times;</button>'+
+   '<div style="grid-column:1/-1"><label>Issue</label><input value="'+esc(r.issue)+'" onchange="impSet(\'maint\','+i+',\'issue\',this.value)"></div>'+
+   '<div class="grid2" style="grid-column:1/-1"><span><label>Priority</label><select onchange="impSet(\'maint\','+i+',\'priority\',this.value)">'+impOpts(["low","normal","urgent"],r.priority)+'</select></span>'+
+   '<span><label>Area</label><select onchange="impSet(\'maint\','+i+',\'area\',this.value)">'+impOpts(["Bar","Kitchen","Counter","Seating","WC","Store","Outside"],r.area)+'</select></span></div></div>').join("");
+ }else if(ctx==="checklist"){
+  const list=CHECKS[checkType];
+  body=st.rows.map((r,i)=>'<div class="importrow'+(r.idx===""?" unknown":"")+'"><div class="importraw">'+esc(r.raw)+'</div>'+
+   '<div><label>Task</label><select onchange="impSet(\'checklist\','+i+',\'idx\',this.value)"><option value="">Ekhtar task...</option>'+
+   list.map((t,j)=>'<option value="'+j+'"'+(r.idx===j?" selected":"")+">"+esc(t[0])+"</option>").join("")+'</select></div>'+
+   '<button class="del" aria-label="Delete row" onclick="impDel(\'checklist\','+i+')">&times;</button>'+
+   '<label style="grid-column:1/-1;display:flex;gap:8px;align-items:center"><input type="checkbox" style="width:auto" '+(r.done?"checked":"")+
+   ' onchange="impSet(\'checklist\','+i+',\'done\',this.checked)"> Done</label></div>').join("");
+ }else if(ctx==="closing"){
+  body=st.rows.map((r,i)=>{
+   if(r.kind==="field")return '<div class="importrow'+(r.field?"":" unknown")+'"><div class="importraw">'+esc(r.raw)+'</div>'+
+    '<div><label>Field</label><select onchange="impSet(\'closing\','+i+',\'field\',this.value)"><option value="">Ekhtar field...</option>'+
+    CFIELDS.map(f=>'<option value="'+f[0]+'"'+(r.field===f[0]?" selected":"")+">"+esc(f[1])+"</option>").join("")+'</select></div>'+
+    '<div><label>Value</label><input type="number" inputmode="decimal" step="any" value="'+r.value+'" onchange="impSet(\'closing\','+i+',\'value\',this.value)"></div>'+
+    '<button class="del" aria-label="Delete row" onclick="impDel(\'closing\','+i+')">&times;</button></div>';
+   return '<div class="importrow'+(r.name?"":" unknown")+'"><div class="importraw">Wastage · '+esc(r.raw)+'</div>'+
+    '<div><label>Wastage item</label><select onchange="impSet(\'closing\','+i+',\'name\',this.value)"><option value="">Ekhtar item...</option>'+
+    impOpts(ITEMS.map(x=>x.name).concat(WASTE_DRINKS.filter(x=>!ITEMS.some(y=>y.name===x))),r.name)+'</select></div>'+
+    '<div><label>Qty</label><input type="number" inputmode="decimal" min="0" step="any" value="'+r.q+'" onchange="impSet(\'closing\','+i+',\'q\',this.value)"></div>'+
+    '<button class="del" aria-label="Delete row" onclick="impDel(\'closing\','+i+')">&times;</button>'+
+    '<div style="grid-column:1/-1"><label>Sabab</label><input value="'+esc(r.reason||"")+'" onchange="impSet(\'closing\','+i+',\'reason\',this.value)"></div></div>'}).join("");
+ }else if(ctx==="staff"){
+  body=st.rows.map((r,i)=>'<div class="importrow'+(r.name&&/^[0-9]{4,8}$/.test(r.code)?"":" unknown")+'"><div class="importraw">'+esc(r.raw)+'</div>'+
+   '<div><label>Esm</label><input value="'+esc(r.name)+'" onchange="impSet(\'staff\','+i+',\'name\',this.value)"></div>'+
+   '<button class="del" aria-label="Delete row" onclick="impDel(\'staff\','+i+')">&times;</button>'+
+   '<div class="grid2" style="grid-column:1/-1"><span><label>&#128274; Code</label><input inputmode="numeric" value="'+esc(r.code)+'" onchange="impSet(\'staff\','+i+',\'code\',this.value)"></span>'+
+   '<span><label>Branch</label><select onchange="impSet(\'staff\','+i+',\'branch\',this.value)">'+impOpts(BRANCHES.concat(["All"]),r.branch)+'</select></span></div></div>').join("");
+ }
+ return '<h2 style="margin-top:16px">Preview el import · '+st.rows.length+' satr</h2>'+
+  '<p class="small">Zabbett, emsa7 ayya satr ghalat, ba3den confirm. Ma byenzad shi abel el confirm.</p>'+body+
+  '<button class="btn green" onclick="impConfirm(\''+ctx+'\')">'+esc(c.confirm)+'</button>'}
+/* --- text preprocessing: CSV/TSV/Excel rows -> readable lines --- */
+function impCells(line){
+ if(line.includes("\t"))return line.split("\t").map(x=>x.trim().replace(/^"|"$/g,""));
+ if(line.includes(";"))return line.split(";").map(x=>x.trim().replace(/^"|"$/g,""));
+ if((line.match(/,/g)||[]).length>=1){
+  const cells=[];let cur="",q=false;
+  for(const ch of line){if(ch==='"')q=!q;else if(ch===","&&!q){cells.push(cur.trim());cur=""}else cur+=ch}
+  cells.push(cur.trim());return cells}
+ return null}
+function impPreprocess(ctx,text){
+ const itemCtx=(ctx==="order"||ctx==="transfer"||ctx==="jard"||ctx.startsWith("recv:"));
+ return String(text||"").split(/\r?\n/).map(line=>{
+  if(ctx==="closing"&&/[:=]/.test(line))return line; /* thousands commas stay */
+  const cells=impCells(line.trim());
+  if(!cells||cells.length<2)return line;
+  const joined=cells.join(" ").toLowerCase();
+  if(/^(item|name|product|qty|quantity|count|staff|date|equipment|field|value|task|code|branch|start|end)[\s,;|]/.test(joined)&&
+     !cells.some(c=>/^[0-9]+(?:[.,][0-9]+)?$/.test(c)))return ""; /* header row */
+  if(itemCtx){
+   const numIdx=cells.findIndex(c=>/^[0-9]+(?:[.,][0-9]+)?$/.test(c));
+   const nameCells=cells.filter((c,i)=>i!==numIdx&&/[A-Za-z]/.test(c)&&!/^(pcs?|box|pack|kg|l)$/i.test(c));
+   if(numIdx>=0&&nameCells.length)return cells[numIdx]+" x "+nameCells.sort((a,b)=>b.length-a.length)[0];
+   return cells.join(" ")}
+  if(ctx==="closing"&&cells.length===2&&/[A-Za-z]/.test(cells[0]))return cells[0]+": "+cells[1].replace(/,/g,"");
+  return cells.join(" | ")}).join("\n")}
+/* --- parsers per context --- */
+function impParseSchedule(text){
+ const rows=[],days={mon:0,monday:0,tue:1,tues:1,tuesday:1,wed:2,wednesday:2,thu:3,thur:3,thursday:3,fri:4,friday:4,sat:5,saturday:5,sun:6,sunday:6,
+  "الاثنين":0,"الثلاثاء":1,"الاربعاء":2,"الأربعاء":2,"الخميس":3,"الجمعة":4,"السبت":5,"الاحد":6,"الأحد":6};
+ String(text||"").split(/\n+/).forEach(raw0=>{
+  let line=raw0.trim().replace(/^[-*•]\s*/,"");if(!line)return;
+  if(/^(schedule|staff|name|date)\b/i.test(line)&&!/:/.test(line)&&!/\d{1,2}[:.]\d{2}/.test(line))return;
+  let branch=BRANCHES.find(b=>new RegExp("\\b"+b+"\\b","i").test(line))||branch;
+  line=line.replace(/\b(Kaslik|Dekwaneh|Jounieh)\b/gi," ");
+  let date="",m;
+  if(m=line.match(/\b(20\d{2})-(\d{1,2})-(\d{1,2})\b/)){date=m[1]+"-"+String(m[2]).padStart(2,"0")+"-"+String(m[3]).padStart(2,"0");line=line.replace(m[0]," ")}
+  else if(m=line.match(/\b(\d{1,2})[\/.](\d{1,2})(?:[\/.](\d{2,4}))?\b/)){
+   let y=m[3]?+m[3]:+today().slice(0,4);if(y<100)y+=2000;
+   date=y+"-"+String(m[2]).padStart(2,"0")+"-"+String(m[1]).padStart(2,"0");line=line.replace(m[0]," ")}
+  else{const dm=line.toLowerCase().match(/\b(mon|monday|tue|tues|tuesday|wed|wednesday|thu|thur|thursday|fri|friday|sat|saturday|sun|sunday)\b/)||
+     line.match(/(الاثنين|الثلاثاء|الاربعاء|الأربعاء|الخميس|الجمعة|السبت|الاحد|الأحد)/);
+   if(dm){date=dAdd(mondayOf(schedSel()),days[dm[1].toLowerCase()]!=null?days[dm[1].toLowerCase()]:days[dm[1]]);line=line.replace(new RegExp(dm[1],"i")," ")}}
+  if(!date)date=schedSel();
+  const times=[];let tm;
+  const tre=/\b(\d{1,2})(?::(\d{2}))?\s*(am|pm)?\b/gi;
+  const range=line.match(/\b(\d{1,2})(?::(\d{2}))?\s*(am|pm)?\s*(?:-|–|—|to|la)\s*(\d{1,2})(?::(\d{2}))?\s*(am|pm)?\b/i);
+  const toT=(h,mi,ap)=>{h=+h;if(ap&&ap.toLowerCase()==="pm"&&h<12)h+=12;if(ap&&ap.toLowerCase()==="am"&&h===12)h=0;
+   return String(h).padStart(2,"0")+":"+String(mi||"00").padStart(2,"0")};
+  if(range){times.push(toT(range[1],range[2],range[3]||range[6]),toT(range[4],range[5],range[6]));line=line.replace(range[0]," ")}
+  else{const all=[...line.matchAll(/\b(\d{1,2}):(\d{2})\s*(am|pm)?\b/gi)];
+   all.slice(0,2).forEach(x=>times.push(toT(x[1],x[2],x[3])));
+   all.forEach(x=>{line=line.replace(x[0]," ")})}
+  const who=line.replace(/[|,:;()\-–—]+/g," ").replace(/\s+/g," ").trim();
+  if(!who&&!times.length)return;
+  rows.push({raw:raw0.trim(),who:who,date:date,start:times[0]||"",end:times[1]||"",branch:branch})});
+ return rows}
+function impParseMaint(text){
+ const rows=[];let labelled=null;
+ const flush=()=>{if(labelled&&(labelled.equipment||labelled.issue))rows.push(labelled);labelled=null};
+ String(text||"").split(/\n+/).forEach(raw0=>{
+  const line=raw0.trim().replace(/^[-*•]\s*/,"");if(!line)return;
+  const lab=line.match(/^(equipment|issue|problem|priority|area|branch)\s*[:=]\s*(.+)$/i);
+  if(lab){if(!labelled)labelled={raw:line,equipment:"",issue:"",priority:"normal",area:"Bar"};
+   if(labelled.raw!==line)labelled.raw+=(labelled.raw?" · ":"")+line;
+   const k=lab[1].toLowerCase();
+   if(k==="equipment")labelled.equipment=lab[2].trim();
+   else if(k==="issue"||k==="problem")labelled.issue=lab[2].trim();
+   else if(k==="priority")labelled.priority=/urgent|high/i.test(lab[2])?"urgent":/low/i.test(lab[2])?"low":"normal";
+   else if(k==="area")labelled.area=["Bar","Kitchen","Counter","Seating","WC","Store","Outside"].find(a=>new RegExp(a,"i").test(lab[2]))||"Bar";
+   return}
+  flush();
+  if(/^(maintenance|equipment|issue)\b/i.test(line)&&!/[|]/.test(line))return;
+  let parts=line.split(/\s*\|\s*/);
+  if(parts.length<2)parts=line.split(/\s+-\s+/);
+  let equipment="",issue="",priority="normal",area="Bar";
+  parts.forEach(p=>{p=p.trim();if(!p)return;
+   if(/^(urgent|high|low|normal)$/i.test(p))priority=/urgent|high/i.test(p)?"urgent":/low/i.test(p)?"low":"normal";
+   else if(["Bar","Kitchen","Counter","Seating","WC","Store","Outside"].some(a=>a.toLowerCase()===p.toLowerCase()))
+    area=["Bar","Kitchen","Counter","Seating","WC","Store","Outside"].find(a=>a.toLowerCase()===p.toLowerCase());
+   else if(!equipment)equipment=p;else issue=issue?issue+" - "+p:p});
+  if(/\burgent\b/i.test(line))priority="urgent";
+  rows.push({raw:line,equipment:equipment,issue:issue,priority:priority,area:area})});
+ flush();return rows}
+function impParseChecklist(text){
+ const list=CHECKS[checkType],rows=[];
+ String(text||"").split(/\n+/).forEach(raw0=>{
+  let line=raw0.trim();if(!line)return;
+  if(/checklist|branch:|date:|by:/i.test(line)&&line.length<60&&!/[✓✔]|\[x\]/i.test(line))return;
+  const done=/\[x\]|✓|✔|☑|\bdone\b|\bok\b/i.test(line)&&!/\[ \]/.test(line);
+  const clean=line.replace(/\[x\]|\[ \]|✓|✔|☑|☐/gi,"").replace(/^[-*•]\s*/,"").trim();
+  if(!clean)return;
+  const toks=norm(clean).split(/\s+/).filter(t=>t.length>2);
+  let best=-1,bestScore=0;
+  list.forEach((t,i)=>{const hay=norm(t[0]+" "+t[1]);
+   const sc=toks.filter(tok=>hay.includes(tok)).length;
+   if(sc>bestScore){bestScore=sc;best=i}});
+  rows.push({raw:line,idx:bestScore>=2?best:"",done:done})});
+ return rows}
+const IMP_CLOSING_ALIAS=[
+ ["countUSD",/count|on hand|drawer/], ["countLL",/count|on hand|drawer/],
+ ["rate",/rate|exchange rate|sarf/],["adt",/adt|transaction|invoice count|orders count/],
+ ["netLL",/net.*(ll|l\.l|lebanese)|sales.*(ll|l\.l)/],["netUSD",/net.*usd|sales.*usd/],
+ ["cashUSD",/cash.*usd/],["cashLL",/cash.*(ll|l\.l)/],
+ ["creditUSD",/(credit|card).*usd/],["creditLL",/(credit|card).*(ll|l\.l)/],
+ ["totersUSD",/toters.*usd/],["toters",/toters/],["noknokUSD",/noknok.*usd/],["noknok",/noknok/],
+ ["pettyUSD",/petty.*usd/],["pettyLL",/petty/],
+ ["exUsdOut",/exchange.*usd.*out|usd out/],["exLLIn",/exchange.*ll.*in|ll in/],
+ ["exLLOut",/exchange.*ll.*out|ll out/],["exUsdIn",/exchange.*usd.*in|usd in/],
+ ["floatUSD",/float.*usd/],["floatLL",/float/]];
+function impClosingField(label){
+ const l=norm(label).replace(/\./g,"");
+ const exact=CFIELDS.find(f=>norm(f[1]).replace(/\./g,"")===l||f[0].toLowerCase()===l.replace(/\s/g,""));
+ if(exact)return exact[0];
+ const usd=/usd|\$|dollar/.test(l),ll=/\bll\b|lebanese|lira/.test(l);
+ for(const [field,re] of IMP_CLOSING_ALIAS){
+  if(!re.test(l))continue;
+  if(field.endsWith("USD")&&ll&&!usd)continue;
+  if(field.endsWith("LL")&&usd&&!ll)continue;
+  return field}
+ if(/net|sales/.test(l))return usd?"netUSD":"netLL";
+ if(/cash/.test(l))return usd?"cashUSD":"cashLL";
+ if(/credit|card/.test(l))return usd?"creditUSD":"creditLL";
+ if(/float/.test(l))return usd?"floatUSD":"floatLL";
+ if(/petty/.test(l))return usd?"pettyUSD":"pettyLL";
+ return ""}
+function impParseClosing(text){
+ const rows=[];let wasteMode=false;
+ String(text||"").split(/\n+/).forEach(raw0=>{
+  const line=raw0.trim().replace(/^[-*•]\s*/,"");if(!line)return;
+  if(/^wastage\s*:?$/i.test(line)){wasteMode=true;return}
+  if(/^(closing|branch|date|by)\b/i.test(line)&&!/[:=]/.test(line))return;
+  const wm=line.match(/^wastage\s*[:=]\s*(.+)$/i);
+  const body=wm?wm[1]:line;
+  if(wasteMode||wm){
+   const r=parseImportLine(body);
+   if(r)rows.push({kind:"waste",raw:line,name:r.name||(WASTE_DRINKS.find(x=>norm(x)===norm(r.guess))||""),q:r.q,
+    reason:/expired/i.test(line)?"Expired / date khalas":/spill|nkasar/i.test(line)?"Nkasar / spill":"Ma nba3 / leftover"});
+   return}
+  const m=line.match(/^(.+?)\s*[:=]\s*\$?\s*([0-9][0-9,]*(?:\.[0-9]+)?)\s*(usd|ll|l\.l\.)?$/i)||
+          line.match(/^(.+?)\s+\$?\s*([0-9][0-9,]*(?:\.[0-9]+)?)\s*(usd|ll|l\.l\.)?$/i);
+  if(m&&/[A-Za-z]/.test(m[1])){
+   rows.push({kind:"field",raw:line,field:impClosingField(m[1]+(m[3]?" "+m[3]:"")),
+    value:parseFloat(m[2].replace(/,/g,""))});return}
+  const r=parseImportLine(line);
+  if(r&&r.name)rows.push({kind:"waste",raw:line,name:r.name,q:r.q,reason:"Ma nba3 / leftover"})});
+ return rows}
+function impParseStaff(text){
+ const rows=[];
+ String(text||"").split(/\n+/).forEach(raw0=>{
+  const line=raw0.trim().replace(/^[-*•]\s*/,"");if(!line)return;
+  if(/^(staff|name|code|branch)\b/i.test(line)&&!/\d{4,8}/.test(line))return;
+  const codeM=line.match(/\b(\d{4,8})\b/);
+  const br=BRANCHES.find(b=>new RegExp("\\b"+b+"\\b","i").test(line))||
+   (/\ball\b|admin/i.test(line)?"All":branch);
+  let name=line.replace(/\b\d{4,8}\b/,"").replace(/\b(Kaslik|Dekwaneh|Jounieh|All|admin|staff)\b/gi," ")
+   .replace(/[|,:;()\-–—]+/g," ").replace(/\s+/g," ").trim();
+  if(!name&&!codeM)return;
+  rows.push({raw:line,name:name,code:codeM?codeM[1]:"",branch:br})});
+ return rows}
+function impParse(ctx,text){
+ const t=impPreprocess(ctx,text);
+ if(ctx==="schedule")return impParseSchedule(t);
+ if(ctx==="maint")return impParseMaint(t);
+ if(ctx==="checklist")return impParseChecklist(t);
+ if(ctx==="closing")return impParseClosing(t);
+ if(ctx==="staff")return impParseStaff(t);
+ return parseTransferImport(t,ctx==="jard")}
+function impRead(ctx){impCapture(ctx);const st=impState(ctx),id="imp-"+ctx.replace(/[^a-z0-9]/gi,"-");
+ st.text=($(id)||{}).value||st.text;
+ st.rows=impParse(ctx,st.text);
+ st.status=st.rows.length?st.rows.length+" satr n2ara. Zabbton hon abel el confirm.":
+  "Ma la2ayna data. Jarreb satr la kel wahad, metel el example bel box.";
+ impRerender(ctx)}
+/* --- file extraction: image OCR / PDF text / Excel / CSV / TXT --- */
+function impLoadScript(src){return new Promise((res,rej)=>{
+ const sc=document.createElement("script");sc.src=src;sc.onload=res;sc.onerror=rej;document.head.appendChild(sc)})}
+async function impExtract(ctx,f,st){
+ const name=(f.name||"").toLowerCase(),type=f.type||"";
+ if(type.startsWith("image/")||/\.(png|jpe?g|webp|heic)$/.test(name)){
+  st.thumb=await new Promise((res,rej)=>{const r=new FileReader();r.onload=()=>res(r.result);r.onerror=rej;r.readAsDataURL(f)});
+  let text="";
+  if("TextDetector" in window){
+   try{const bmp=await createImageBitmap(f);const det=new TextDetector();
+    const blocks=await det.detect(bmp);text=blocks.map(b=>b.rawValue).join("\n")}catch(e){text=""}}
+  if(!text.trim()){
+   if(!window.Tesseract)await impLoadScript("https://cdn.jsdelivr.net/npm/tesseract.js@5/dist/tesseract.min.js");
+   const out=await Tesseract.recognize(f,"eng",{logger:m=>{if(m.status==="recognizing text"){
+    st.status="3am ne2ra el soura... "+Math.round((m.progress||0)*100)+"%";
+    const el=$("imp-"+ctx.replace(/[^a-z0-9]/gi,"-")+"-status");if(el)el.textContent=st.status}}});
+   text=out&&out.data?out.data.text:""}
+  return text}
+ if(type==="application/pdf"||name.endsWith(".pdf")){
+  if(!window.pdfjsLib){
+   await impLoadScript("https://cdn.jsdelivr.net/npm/pdfjs-dist@3.11.174/build/pdf.min.js");
+   pdfjsLib.GlobalWorkerOptions.workerSrc="https://cdn.jsdelivr.net/npm/pdfjs-dist@3.11.174/build/pdf.worker.min.js"}
+  const buf=await f.arrayBuffer();
+  const pdf=await Promise.race([pdfjsLib.getDocument({data:buf,standardFontDataUrl:"https://cdn.jsdelivr.net/npm/pdfjs-dist@3.11.174/standard_fonts/"}).promise,new Promise((_,rej)=>setTimeout(()=>rej(new Error("pdf-timeout")),25000))]);
+  let out=[];
+  for(let p=1;p<=pdf.numPages;p++){
+   const page=await pdf.getPage(p),tc=await page.getTextContent();
+   let line="",lastY=null;
+   tc.items.forEach(it=>{const y=Math.round(it.transform[5]);
+    if(lastY!==null&&Math.abs(y-lastY)>2){out.push(line);line=""}
+    line+=(line?" ":"")+it.str;lastY=y});
+   if(line)out.push(line)}
+  const text=out.join("\n");
+  if(!text.trim())throw new Error("scanned-pdf");
+  return text}
+ if(/\.(xlsx|xls)$/.test(name)||type.includes("spreadsheet")||type.includes("excel")){
+  if(!window.XLSX)await impLoadScript("https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js");
+  const wb=XLSX.read(await f.arrayBuffer(),{type:"array",cellDates:true});
+  return wb.SheetNames.map(sn=>XLSX.utils.sheet_to_csv(wb.Sheets[sn],{FS:"\t"})).join("\n")}
+ if(/\.(csv|tsv|txt)$/.test(name)||type.startsWith("text/"))return await f.text();
+ throw new Error("unsupported")}
+async function impFile(ctx,input){
+ const f=input.files&&input.files[0];if(!f)return;
+ impCapture(ctx);const st=impState(ctx);st.busy=true;st.status="3am ne2ra el file...";impRerender(ctx);
+ try{
+  const text=await impExtract(ctx,f,st);
+  st.busy=false;
+  if(!text||!text.trim()){st.status="Ma aderna ne2ra el file. Jarreb screenshot awda7, aw ensa5 el text w elza2o hon.";impRerender(ctx);return}
+  st.text=text;st.rows=impParse(ctx,text);
+  st.status=st.rows.length?st.rows.length+" satr men el file. Zabbton hon abel el confirm.":
+   "N2ara text bass ma la2ayna data. Zabbto bel box w e2ra marra tenye.";
+  impRerender(ctx);
+ }catch(e){st.busy=false;
+  st.status=e&&e.message==="scanned-pdf"?"Hal PDF soura (scanned), ma fi text. 7ot screenshot men el PDF aw ensa5 el text w elza2o hon.":
+   "Ma aderna ne2ra el file (PDF/Excel/photo badoun internet la awwal marra). Ensa5 el text w elza2o hon, aw jarreb CSV.";
+  impRerender(ctx)}}
+/* --- confirm per context: preview is the approval, submit stays separate --- */
+function impBad(ctx,rows){
+ if(ctx==="jard")return rows.filter(r=>!r.name||r.q===""||r.q==null||!(r.q>=0));
+ if(ctx==="order"||ctx==="transfer"||ctx.startsWith("recv:"))return rows.filter(r=>!r.name||!(r.q>0));
+ if(ctx==="schedule")return rows.filter(r=>!r.who||!r.date||!r.start||!r.end||!BRANCHES.includes(r.branch));
+ if(ctx==="maint")return rows.filter(r=>!r.equipment||!r.issue);
+ if(ctx==="checklist")return rows.filter(r=>r.idx===""||r.idx==null);
+ if(ctx==="closing")return rows.filter(r=>r.kind==="field"?!r.field||r.value===""||r.value==null:!r.name||!(r.q>0));
+ if(ctx==="staff")return rows.filter(r=>!r.name||!/^[0-9]{4,8}$/.test(r.code));
+ return []}
+function impConfirm(ctx){
+ const st=impState(ctx),rows=st.rows;
+ if(!rows.length){alert("Awwal e2ra el lista.");return}
+ const bad=impBad(ctx,rows);
+ if(bad.length){alert("Fi "+bad.length+" satr ba3d ma tza99at. Ekhtar / zabbett aw emsa7 el satr.");return}
+ const n=rows.length;
+ if(ctx==="order"){rows.forEach(r=>{qty[r.name]=(qty[r.name]||0)+r.q});saveOrderDraft(false)}
+ else if(ctx==="transfer"){rows.forEach(r=>{tQty[r.name]=(tQty[r.name]||0)+r.q})}
+ else if(ctx==="jard"){
+  const d=db();let draft=invDraft(d);
+  if(!draft){draft={id:Date.now(),no:"JARD-"+(1001+d.inventory.length),branch:branch,type:invType,
+   status:"draft",date:today(),who:who(),counts:{}};d.inventory.push(draft)}
+  rows.forEach(r=>{draft.counts[r.name]=r.q});
+  draft.date=today();draft.who=who();saveDb(d)}
+ else if(ctx.startsWith("recv:")){
+  const parts=ctx.split(":"),kind=parts[1],id=parts[2];
+  const d=db(),o=kind==="o"?d.orders.find(x=>String(x.id)===id):d.transfers.find(x=>String(x.id)===id);
+  if(!o){alert("Ma la2ayna el order el waiting.");return}
+  let filled=0;
+  rows.forEach(r=>{const i=o.items.findIndex(x=>x.name===r.name);
+   if(i>=0){const el=$("recv-"+kind+"-"+id+"-"+i);if(el){el.value=r.q;filled++}}});
+  st.rows=[];st.text="";st.status="";st.thumb="";
+  toast(filled+" received quantities nzalo. Raje3 w Confirm receiving bass lama ykounou mazboutin.");
+  return}
+ else if(ctx==="schedule"){
+  if(!isAdmin()){alert("El schedule bass Elie / George / Michel.");return}
+  const d=db();let added=0,skipped=0;
+  rows.forEach(r=>{
+   const dup=d.schedule.some(s=>s.branch===r.branch&&s.date===r.date&&
+    String(s.who).trim().toLowerCase()===r.who.trim().toLowerCase()&&s.start===r.start&&s.end===r.end);
+   if(dup){skipped++;return}
+   const rec={id:Date.now()+Math.floor(Math.random()*100000)+added,branch:r.branch,date:r.date,
+    who:r.who.trim(),start:r.start,end:r.end,by:who()};
+   d.schedule.push(rec);sync(buildSchedulePayload(rec));added++});
+  saveDb(d);schedDate=rows[0].date;
+  st.rows=[];st.text="";st.status="";st.thumb="";
+  toast(added+" schedule nzado"+(skipped?", "+skipped+" duplicate tna22a":""));renderClock();return}
+ else if(ctx==="maint"){
+  const d=db();
+  rows.forEach((r,i)=>{
+   const rec={id:Date.now()+i,no:"MNT-"+(1001+d.maintenance.length),branch:branch,status:"open",
+    date:today(),who:who(),area:r.area,equipment:r.equipment.trim(),issue:r.issue.trim(),
+    priority:r.priority,photo:"",photoName:""};
+   d.maintenance.push(rec);sync(buildMaintenancePayload(rec))});
+  saveDb(d);maintDraft=null;maintTab="open";
+  st.rows=[];st.text="";st.status="";st.thumb="";
+  toast(n+" maintenance requests open bel system");show("maintenance");return}
+ else if(ctx==="checklist"){
+  const s=checkState();
+  rows.forEach(r=>{s[r.idx]=!!r.done});
+  localStorage.setItem("mo_ck_"+checkKey(),JSON.stringify(s))}
+ else if(ctx==="closing"){
+  const c=closingData(),d=db();
+  rows.forEach(r=>{if(r.kind==="field")c[r.field]=r.value;
+   else c.wastage.push({name:r.name,cat:WASTE_DRINKS.includes(r.name)?"Drinks":"Food",q:r.q,
+    reason:r.reason||"Ma nba3 / leftover",note:"",unitLbp:costOf(r.name).lbp,unitUsd:costOf(r.name).usd})});
+  if(c.wastage.length)c.noWaste=false;
+  let o=closingDraftOf(d,c.date);
+  if(!o){o={id:Date.now(),no:"CLS-"+(1001+d.closings.length),status:"draft"};d.closings.push(o)}
+  Object.assign(o,c,{status:"draft"});saveDb(d)}
+ else if(ctx==="staff"){
+  if(!isAdmin()){alert("Staff bass admin.");return}
+  let list=staffList(),added=0,updated=0;
+  for(const r of rows){
+   const admin=["elie","elias","george","michel"].includes(r.name.trim().toLowerCase());
+   const rec={name:r.name.trim(),branch:admin?"All":(r.branch==="All"?branch:r.branch),
+    role:admin?"admin":"staff",code:r.code,active:true,demo:STAGING};
+   const byCode=list.find(x=>String(x.code)===r.code);
+   const byName=list.find(x=>String(x.name).trim().toLowerCase()===rec.name.toLowerCase());
+   if(byCode&&byName&&byCode!==byName){alert("Code "+r.code+" mesta3mal la "+byCode.name+". Zabbett el preview.");return}
+   const old=byName||byCode;
+   if(old){list[list.indexOf(old)]=Object.assign({},old,rec);updated++}
+   else{list.push(rec);added++}}
+  if(STAGING)saveStaffList(list);
+  else{rows.forEach(r=>{const rec=list.find(x=>String(x.code)===r.code);
+   if(rec)postPayload({action:"staffSave",code:staffCode(),adminCode:staffCode(),by:who(),oldCode:"",staff:rec})});
+   saveStaffList(list)}
+  st.rows=[];st.text="";st.status="";st.thumb="";
+  toast(added+" staff nzado, "+updated+" t7addaso");renderProfile();return}
+ st.rows=[];st.text="";st.status="";st.thumb="";
+ toast(n+" satr nzado bel system, ma tba3at shi ba3d");
+ impRerender(ctx)}
 
 /* ---- jard / inventory: counting only ---- */
 const WEEKLY_CATS=["Croissant","Cookies","Cake + Muffin","Sandwich + Wrap","Salad","Milk + Dairy","Drinks","Alcohol"];
@@ -960,7 +1378,7 @@ function renderInventory(){$("invMeta").textContent=identityLine()+" · "+today(
   '<div class="tabs">'+availCats.map(c=>'<button class="'+(invCat===c?"on":"")+'" onclick="invCat=\''+
    esc(c).replace(/'/g,"\\'")+'\';renderInventory()">'+(c||"Kel shi")+"</button>").join("")+"</div>"+
   '<input type="search" id="invSearch" placeholder="Item..." oninput="renderInvItems()" style="margin-bottom:8px">'+
-  '<div id="invItems"></div>'+
+  importCard('jard')+'<div id="invItems"></div>'+
   '<div class="rowbtns"><button class="btn ghost" onclick="saveInvDraft(true)">Save draft</button>'+
   '<button class="btn green" onclick="submitInv()">Submit Jard</button></div>'+
   '<div class="rowbtns"><button class="btn ghost" onclick="copyInvText()">Copy text</button>'+
@@ -1029,7 +1447,7 @@ function newMaint(){const d=db();
  show("maintnew")}
 function renderMaintNew(){if(!maintDraft){newMaint();return}const m=maintDraft;
  $("maintNewBody").innerHTML="<h1>New request</h1><p class=\"sub\">"+esc(branch)+'</p><span class="pill">Draft · editable</span>'+
- '<div class="card">'+(m.photo?'<img class="photo" src="'+m.photo+'" alt="Maintenance photo">':"")+
+ importCard('maint')+'<div class="card">'+(m.photo?'<img class="photo" src="'+m.photo+'" alt="Maintenance photo">':"")+
  '<label>Photo</label><input type="file" accept="image/*" capture="environment" onchange="maintPhoto(this)">'+
  '<label>Area</label><select id="m_area">'+["Bar","Kitchen","Counter","Seating","WC","Store","Outside"].map(a=>
   '<option'+(m.area===a?" selected":"")+">"+a+"</option>").join("")+"</select>"+
@@ -1177,7 +1595,7 @@ function renderClock(){$("clockMeta").textContent=today()+" · "+nowTime()+(who(
   '<button class="btn" onclick="addSchedule()">'+(editing?"Save changes":"Add schedule")+'</button>'+
   (editing?'<button class="btn ghost" onclick="editSchedId=null;renderClock()">Cancel edit</button>':"")+
   '<div class="rowbtns"><button class="btn ghost" onclick="copyWeek(-1)">Copy previous week here</button>'+
-  '<button class="btn ghost" onclick="copyWeek(1)">Copy this week to next</button></div>':"")+'</div>';
+  '<button class="btn ghost" onclick="copyWeek(1)">Copy this week to next</button></div>'+importCard('schedule'):"")+'</div>';
  $("clockBody").innerHTML=
   '<div class="mapbox'+(dec.state==="outside"?" out":"")+'">'+stateHtml+
   '<div class="ring"><span class="dot"></span>'+(dec.state==="outside"?'<span class="me"></span>':"")+"</div>"+
@@ -1274,7 +1692,7 @@ function renderChecklists(){$("ckMeta").textContent=identityLine()+" · "+today(
  $("ck-closing").classList.toggle("on",checkType==="closing");
  const s=checkState(),list=CHECKS[checkType],done=list.filter((_,i)=>s[i]).length;
  $("ckProg").style.width=(done/list.length*100)+"%";
- $("ckList").innerHTML=list.map((c,i)=>'<label class="check'+(s[i]?" done":"")+'">'+
+ $("ckList").innerHTML=importCard('checklist')+list.map((c,i)=>'<label class="check'+(s[i]?" done":"")+'">'+
   '<input type="checkbox" '+(s[i]?"checked":"")+' onchange="toggleCheck('+i+',this)">'+
   "<span><b>"+esc(c[0])+"</b><small>"+esc(c[1])+"</small></span></label>").join("");
  const hist=db().checks.filter(c=>c.branch===branch).slice(-8).reverse();
@@ -1321,7 +1739,7 @@ function renderClosing(){$("closingMeta").textContent=identityLine();
  '<label>Petty details (supplier / reason, kel wahad 3a satr)</label>'+
  '<textarea id="c_pettyNote" rows="2">'+esc(o?o.pettyNote||"":"")+"</textarea>"+
  '<div class="totalbox" id="cSalesBox"></div><div class="totalbox" id="cDrawerBox"></div></div>'+
- '<div class="card"><h2>Wastage el yom</h2>'+
+ importCard('closing')+'<div class="card"><h2>Wastage el yom</h2>'+
  '<label class="check" id="wNoneBox"><input type="checkbox" id="w_none" onchange="toggleNoWaste()">'+
  "<span><b>Ma fi wastage el yom</b><small>Zero waste, confirm bass</small></span></label>"+
  '<div id="wForm"><div class="seg orange"><button id="w-food" onclick="setWasteCat(\'Food\')">Food</button>'+
