@@ -217,6 +217,11 @@ nav button.scanbtn .disc{width:58px;height:58px;border-radius:50%;background:var
  <div id="closingBody"></div>
 </section>
 
+<section id="view-dashboard" class="hidden">
+ <h1>Dashboard</h1><p class="sub" id="dashMeta"></p>
+ <div id="dashBody"></div>
+</section>
+
 <section id="view-profile" class="hidden">
  <h1>Profile</h1><p class="sub" id="profileMeta"></p>
  <div id="profileBody"></div>
@@ -470,8 +475,8 @@ function renderQueue(){const n=queue().length,off=!navigator.onLine;
    ' <button class="btn ghost" style="width:auto;min-height:36px;padding:6px 14px;margin:0 0 0 auto" onclick="show(\'profile\')">Shouf</button></div>':"")}
 
 /* ---- navigation ---- */
-const NAVMAP={home:"home",orders:"orders",orderdetail:"orders",scan:"scan",inventory:"inventory",profile:"profile"};
-function show(v){if(v==="dashboard")v="home";
+const NAVMAP={home:"home",dashboard:"home",orders:"orders",orderdetail:"orders",scan:"scan",inventory:"inventory",profile:"profile"};
+function show(v){if(v==="dashboard"&&!isAdmin())v="home";
  view=v;document.querySelectorAll("main > section").forEach(s=>s.classList.toggle("hidden",s.id!=="view-"+v));
  ["home","orders","scan","inventory","profile"].forEach(n=>$("nav-"+n).classList.toggle("on",NAVMAP[v]===n));
  window.scrollTo(0,0);renderAll()}
@@ -490,6 +495,7 @@ function renderBadges(){const r=receivingWaiting(),b=$("navOrdersBadge");
 
 /* ---- home ---- */
 const HOME_CATS=[
+ {v:"dashboard",icon:"&#9636;",title:"Dashboard",small:"Attendance · all branches",admin:true,badge:()=>dashInNowCount()},
  {v:"scan",icon:"&#9733;",title:"Loyalty Scan",small:"Stamp customer card",cls:"scan",badge:()=>0},
  {v:"orders",icon:"&#128203;",title:"Orders &amp; Receiving",small:"Draft · submitted · receiving",badge:()=>receivingWaiting()},
  {v:"clock",icon:"&#128339;",title:"Clock",small:"Clock in / out bel branch",badge:()=>0},
@@ -497,9 +503,10 @@ const HOME_CATS=[
  {v:"closing",icon:"&#9790;",title:"Closing",small:"Sales · drawer · wastage",badge:()=>0},
  {v:"inventory",icon:"&#9776;",title:"Jard",small:"Weekly · month-end all",badge:()=>0},
  {v:"maintenance",icon:"&#128295;",title:"Maintenance",small:"Requests w status",badge:()=>maintOpen()}];
+function visibleCats(){return HOME_CATS.filter(c=>!c.admin||isAdmin())}
 function homeOrder(){try{const o=JSON.parse(localStorage.getItem("mo_home_order")||"[]");
- const valid=o.filter(v=>HOME_CATS.some(c=>c.v===v));
- return [...valid,...HOME_CATS.map(c=>c.v).filter(v=>!valid.includes(v))]}catch(e){return HOME_CATS.map(c=>c.v)}}
+ const valid=o.filter(v=>visibleCats().some(c=>c.v===v));
+ return [...valid,...visibleCats().map(c=>c.v).filter(v=>!valid.includes(v))]}catch(e){return visibleCats().map(c=>c.v)}}
 function homeView(){return localStorage.getItem("mo_home_view")==="list"?"list":"grid"}
 function setHomeView(v){localStorage.setItem("mo_home_view",v);renderHome()}
 function toggleArrange(){homeArrange=!homeArrange;renderHome()}
@@ -527,14 +534,14 @@ function renderHome(){$("homeBranch").textContent=isAdmin()?"All branches · "+b
   '<button class="'+(hv==="list"?"on":"")+'" onclick="setHomeView(\'list\')">List</button>'+
   '<button class="'+(homeArrange?"on":"")+'" onclick="toggleArrange()">'+(homeArrange?"Done":"Move")+"</button>";
  const el=$("homeTiles");el.className="tiles"+(hv==="list"?" list":"")+(homeArrange?" arrange":"");
- el.innerHTML=homeOrder().map(v=>tile(HOME_CATS.find(c=>c.v===v))).join("")}
+ el.innerHTML=homeOrder().map(v=>HOME_CATS.find(c=>c.v===v)).filter(Boolean).map(tile).join("")}
 
 /* ---- search ---- */
-const MODULES=[["scan","Loyalty Scan"],["orders","Orders & Receiving"],["clock","Clock"],
+const MODULES=[["dashboard","Dashboard"],["scan","Loyalty Scan"],["orders","Orders & Receiving"],["clock","Clock"],
  ["checklists","Checklists"],["closing","Closing"],["inventory","Jard"],["maintenance","Maintenance"],["profile","Profile"]];
 function renderSearch(){$("searchMeta").textContent=branch;
  const q=norm($("globalSearch").value||"");
- const mods=MODULES.filter(m=>!q||norm(m[1]).includes(q));
+ const mods=MODULES.filter(m=>(m[0]!=="dashboard"||isAdmin())&&(!q||norm(m[1]).includes(q)));
  const items=q?ITEMS.filter(i=>norm(i.name).includes(q)||norm(i.cat).includes(q)).slice(0,30):[];
  $("searchResults").innerHTML=
   (mods.length?'<div class="card"><h2>Modules</h2>'+mods.map(m=>'<button class="mrow" onclick="show(\''+m[0]+'\')"><span class="ic">&#8250;</span><span><b>'+m[1]+"</b></span></button>").join("")+"</div>":"")+
@@ -1187,21 +1194,85 @@ function fetchDash(){const url=(window.MEETUP_OPS_API||"").trim();if(!url){dashE
  fetch(url+"?action=dashboard&date="+encodeURIComponent(today()))
   .then(r=>r.json()).then(r=>{if(r.ok){dashRemote=r;dashError=""}else dashError=r.error||"Error";renderDashboard()})
   .catch(()=>{dashError="Ma wsoulna lal sheets. Check el internet.";renderDashboard()})}
-function renderDashboard(){if(!isAdmin())return;$("dashMeta").textContent=today()+" · Admin";
+function attRows(d,b){
+ const sched=d.schedule.filter(x=>x.branch===b&&x.date===today());
+ const recs=d.clock.filter(x=>x.branch===b&&x.date===today())
+  .slice().sort((a,c)=>String(a.at).localeCompare(String(c.at))||a.id-c.id);
+ const people={};
+ sched.forEach(x=>{const k=String(x.who).trim().toLowerCase();
+  people[k]={name:x.who,sched:x,recs:[]}});
+ recs.forEach(x=>{const k=String(x.who).trim().toLowerCase();
+  if(!people[k])people[k]={name:x.who,sched:null,recs:[]};people[k].recs.push(x)});
+ return Object.values(people).map(p=>{
+  const ins=p.recs.filter(x=>x.kind==="in"),outs=p.recs.filter(x=>x.kind==="out");
+  const last=p.recs[p.recs.length-1];
+  const status=!p.recs.length?"ba3d":last.kind==="in"?"in":"out";
+  let late="";
+  if(p.sched&&ins.length&&ins[0].at>p.sched.start){
+   const a=ins[0].at.split(":"),c=p.sched.start.split(":");
+   late=" · late "+((+a[0]*60+ +a[1])-(+c[0]*60+ +c[1]))+" min"}
+  return{name:p.name,sched:p.sched,firstIn:ins.length?ins[0].at:"",
+   lastOut:outs.length?outs[outs.length-1].at:"",status:status,late:late,
+   manual:p.recs.some(x=>x.manual)}})}
+function dashInNowCount(){try{const d=db();
+ return BRANCHES.reduce((n,b)=>n+attRows(d,b).filter(r=>r.status==="in").length,0)}catch(e){return 0}}
+function renderDashboard(){
+ if(!isAdmin()){const el=$("dashBody");if(el)el.innerHTML="";
+  if(view==="dashboard")show("home");return}
+ $("dashMeta").textContent=today()+" · "+nowTime()+" · "+who()+" · Admin · all branches";
  const d=db(),submitted=d.orders.filter(o=>o.status==="submitted");
  const bySupplier={};submitted.forEach(o=>o.items.forEach(i=>{
   const s=i.supplier||"Supplier: confirm ma3 George";(bySupplier[s]=bySupplier[s]||[]).push(o.branch+": "+i.q+" x "+i.name)}));
+ const att={};BRANCHES.forEach(b=>att[b]=attRows(d,b));
+ const inNow=BRANCHES.reduce((n,b)=>n+att[b].filter(r=>r.status==="in").length,0);
+ const scheduled=BRANCHES.reduce((n,b)=>n+att[b].filter(r=>r.sched).length,0);
+ const ba3d=BRANCHES.reduce((n,b)=>n+att[b].filter(r=>r.status==="ba3d").length,0);
  const alerts=[];
  BRANCHES.forEach(b=>{const r=dashRemote&&dashRemote.branches[b];
   if(r&&r.closing&&(r.closing.far2Lbp||r.closing.far2Usd))alerts.push(b+" far2 drawer "+moneyUSD(r.closing.far2Usd)+" / "+moneyLL(r.closing.far2Lbp))});
  d.maintenance.filter(m=>m.status!=="done"&&m.status!=="draft"&&m.priority==="urgent")
   .forEach(m=>alerts.push("Urgent maintenance "+m.branch+": "+m.equipment));
+ BRANCHES.forEach(b=>att[b].filter(r=>r.status==="ba3d"&&r.sched&&nowTime()>=r.sched.start)
+  .forEach(r=>alerts.push("Ba3d ma eja: "+r.name+" · "+b+" · schedule "+r.sched.start+"-"+r.sched.end)));
+ const attHtml=BRANCHES.map(b=>{
+  const rows=att[b],bin=rows.filter(r=>r.status==="in").length;
+  return'<div class="card"><h2>'+b+' <span class="pill '+(bin?"green":"grey")+'">'+bin+' in now</span></h2>'+
+   (rows.length?rows.map(r=>'<div class="item"><div class="nm"><b>'+esc(r.name)+'</b><span>'+
+     (r.sched?"Schedule "+esc(r.sched.start)+"-"+esc(r.sched.end):"No schedule")+
+     (r.firstIn?" · In "+esc(r.firstIn):"")+(r.lastOut?" · Out "+esc(r.lastOut):"")+
+     esc(r.late)+(r.manual?" · Manual staging":"")+'</span></div>'+
+     '<span class="pill '+(r.status==="in"?"green":r.status==="out"?"grey":"red")+'">'+
+     (r.status==="in"?"IN NOW":r.status==="out"?"OUT":"BA3D MA EJA")+'</span></div>').join("")
+    :'<p class="small">Ma fi schedule wala clock el yom.</p>')+"</div>"}).join("");
+ const sumHtml=BRANCHES.map(b=>{
+  const ord=d.orders.filter(o=>o.branch===b);
+  const wait=ord.filter(o=>o.status==="submitted").length;
+  const draft=ord.filter(o=>o.status==="draft").length;
+  const rec=ord.filter(o=>o.status==="received"&&o.receivedAt===today()).length;
+  const jard=d.inventory.filter(x=>x.branch===b&&x.date===today());
+  const jardSub=jard.filter(x=>x.status==="submitted");
+  const maint=d.maintenance.filter(m=>m.branch===b&&m.status!=="done"&&m.status!=="draft");
+  const urg=maint.filter(m=>m.priority==="urgent").length;
+  const closing=d.closings.filter(c=>c.branch===b&&c.date===today()&&c.status==="submitted").slice(-1)[0];
+  return"<p><b>"+b+'</b><br><span class="small">Orders: '+wait+" waiting receiving · "+draft+" draft · "+rec+" received el yom<br>"+
+   "Jard el yom: "+(jardSub.length?jardSub.map(x=>esc(x.type)+" submitted").join(", "):"ba3d ma nba3at")+
+   (jard.some(x=>x.status==="draft")?" · draft mawjoud":"")+"<br>"+
+   "Maintenance: "+maint.length+" open"+(urg?" · "+urg+" urgent":"")+"<br>"+
+   "Closing el yom: "+(closing?"submitted"+(closing.netLL?" · Net "+moneyLL(closing.netLL):""):"ba3d ma nba3at")+
+   "</span></p>"}).join("");
  $("dashBody").innerHTML=
- '<div class="stats"><div class="stat"><b>'+submitted.length+"</b><span>Orders submitted</span></div>"+
+ '<div class="stats"><div class="stat"><b>'+inNow+"</b><span>In now · all branches</span></div>"+
+ '<div class="stat"><b>'+scheduled+"</b><span>Scheduled el yom</span></div>"+
+ '<div class="stat"><b>'+ba3d+"</b><span>Ba3d ma ejo</span></div>"+
+ '<div class="stat"><b>'+submitted.length+"</b><span>Orders waiting receiving</span></div>"+
  '<div class="stat"><b>'+d.maintenance.filter(m=>m.status!=="done"&&m.status!=="draft").length+"</b><span>Maintenance open</span></div>"+
- '<div class="stat"><b>'+d.inventory.filter(x=>x.status==="submitted").length+"</b><span>Jard submitted</span></div>"+
- '<div class="stat"><b>'+d.clock.filter(c=>c.date===today()).length+"</b><span>Clock el yom</span></div></div>"+
+ '<div class="stat"><b>'+d.inventory.filter(x=>x.status==="submitted"&&x.date===today()).length+"</b><span>Jard submitted el yom</span></div></div>"+
+ '<div class="card"><h2>Attendance el yom · all branches</h2>'+
+ (STAGING?'<p class="small">Staging: attendance men hal telephone bass, ba3d ma fi backend clock.</p>':"")+"</div>"+
+ attHtml+
  (alerts.length?'<div class="card"><h2>Alerts</h2>'+alerts.map(a=>'<p class="small">&#9888; '+esc(a)+"</p>").join("")+"</div>":"")+
+ '<div class="card"><h2>Orders · Jard · Maintenance · Closing</h2>'+sumHtml+
+ '<button class="btn ghost" onclick="renderDashboard()">Refresh dashboard</button></div>'+
  '<div class="card"><h2>George summary · by supplier</h2><pre>'+
   esc(Object.keys(bySupplier).length?Object.keys(bySupplier).map(s=>s+":\n"+bySupplier[s].join("\n")).join("\n\n"):"Ma fi submitted orders.")+
   '</pre><button class="btn wa" onclick="wa(document.querySelector(\'#dashBody pre\').textContent)">WhatsApp</button></div>'+
@@ -1213,8 +1284,9 @@ function renderDashboard(){if(!isAdmin())return;$("dashMeta").textContent=today(
     ((c.far2Lbp||c.far2Usd)?" · FAR2 "+moneyUSD(c.far2Usd)+" / "+moneyLL(c.far2Lbp):" · Drawer mazbout")
     :"Closing ba3d ma nba3at")+"<br>Checklists: "+
     (["opening","closing"].map(t=>t+" "+(r.checklists&&r.checklists[t]?r.checklists[t].done+"/"+r.checklists[t].total:"-")).join(" · "))+
-    "</span></p>"}).join(""):'<p class="small">3am ne2ra men el sheets...</p>')+
+    "</span></p>"}).join(""):'<p class="small">Ekbos Refresh la te2ra el sheets.</p>')+
   '<button class="btn ghost" onclick="fetchDash()">Refresh men el sheets</button></div>'}
+
 
 /* ---- profile / settings ---- */
 function renderProfile(){$("profileMeta").textContent=(isAdmin()?"All branches · all access · ":"")+branch+(STAGING?" · Staging":"");
@@ -1238,7 +1310,7 @@ function renderProfile(){$("profileMeta").textContent=(isAdmin()?"All branches �
  '<button class="btn ghost" onclick="show(\'notif\')">Reminders w notifications</button>'+
  '<button class="btn ghost" onclick="openLoyalty()">Loyalty Scan</button></div>';
  branchSeg("pBranchSeg","setBranch")}
-function setRole(r){role=r;localStorage.setItem("mo_role",r);renderAll()}
+function setRole(r){role=r;localStorage.setItem("mo_role",r);if(r!=="admin"&&view==="dashboard")show("home");else renderAll()}
 function setProfilePerson(n){localStorage.setItem("mo_who",n);role="admin";
  localStorage.setItem("mo_role","admin");toast(n+" · all branches · all access");renderAll()}
 
@@ -1257,6 +1329,7 @@ function renderAll(){renderQueue();renderBadges();
  else if(view==="scan")renderScan();
  else if(view==="checklists")renderChecklists();
  else if(view==="closing")renderClosing();
+ else if(view==="dashboard")renderDashboard();
  else if(view==="profile")renderProfile()}
 function demoSeed(kind){ /* staging screenshots/tests only, ?demo= */
  const d=db();if(d.orders.length)return;
@@ -1272,6 +1345,13 @@ function demoSeed(kind){ /* staging screenshots/tests only, ?demo= */
   equipment:"Fridge door seal",issue:"Not closing",priority:"normal",photo:"",photoName:""});
  d.inventory.push({id:1,no:"JARD-1001",branch:"Kaslik",type:"weekly",status:"draft",date:today(),who:"George",
   counts:{"Croissant Cheese":14,"Tiramisu Original":5}});
+ [["Kaslik","Raafat","08:00","16:00","08:04",""],["Kaslik","Sara","08:00","16:00","",""],
+  ["Dekwaneh","Karim","09:00","17:00","08:57",""],["Jounieh","Maya","08:00","16:00","08:01","15:58"]]
+  .forEach((x,i)=>{d.schedule.push({id:100+i,branch:x[0],date:today(),who:x[1],start:x[2],end:x[3],by:"George"});
+   if(x[4])d.clock.push({id:200+i,no:"CLK-DEMO"+i,branch:x[0],date:today(),who:x[1],kind:"in",at:x[4],
+    manual:true,scheduleStart:x[2],scheduleEnd:x[3]});
+   if(x[5])d.clock.push({id:300+i,no:"CLK-DEMO-O"+i,branch:x[0],date:today(),who:x[1],kind:"out",at:x[5],
+    manual:true,scheduleStart:x[2],scheduleEnd:x[3]})});
  saveDb(d);localStorage.setItem("mo_who","George");
  if(kind==="admin"){role="admin";localStorage.setItem("mo_role","admin")}}
 (function init(){
@@ -1284,7 +1364,7 @@ function demoSeed(kind){ /* staging screenshots/tests only, ?demo= */
  if(q.get("check"))checkType=q.get("check")==="closing"?"closing":"opening";
  loadOrderDraft();
  const v=q.get("view");
- show(["home","orders","inventory","maintenance","maintnew","clock","scan","checklists","closing","profile","search","notif"].includes(v)?v:"home");
+ show(["home","dashboard","orders","inventory","maintenance","maintnew","clock","scan","checklists","closing","profile","search","notif"].includes(v)?v:"home");
  if(q.get("tab")){orderTab=q.get("tab");renderAll()}
  flushQueue();
 })();
