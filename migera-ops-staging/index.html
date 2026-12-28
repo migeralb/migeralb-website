@@ -124,6 +124,15 @@ nav button.scanbtn .disc{width:58px;height:58px;border-radius:50%;background:var
 <main>
 <div id="queueBanner"></div>
 
+<section id="view-login" class="hidden">
+ <h1>Login</h1><p class="sub">Migera Ops · Meetup</p>
+ <div class="card"><label>Code</label>
+ <input id="loginCode" type="password" inputmode="numeric" autocomplete="off" placeholder="Code" onkeydown="if(event.key==='Enter')doLogin()">
+ <button class="btn green" onclick="doLogin()">Login</button>
+ <p class="small" id="loginMsg"></p></div>
+ <div class="card" id="demoCodes"></div>
+</section>
+
 <section id="view-home">
  <div class="toprow">
   <div style="flex:1"><h1 id="homeBranch">Kaslik</h1><p class="sub" id="homeMeta"></p></div>
@@ -228,7 +237,7 @@ nav button.scanbtn .disc{width:58px;height:58px;border-radius:50%;background:var
 </section>
 </main>
 
-<nav class="noprint"><div class="in">
+<nav class="noprint" id="mainNav"><div class="in">
  <button id="nav-home" onclick="show('home')"><span class="nic">&#8962;</span>Home</button>
  <button id="nav-orders" onclick="show('orders')"><span class="nic">&#128203;</span>Orders<span class="badge hidden" id="navOrdersBadge"></span></button>
  <button id="nav-scan" class="scanbtn" onclick="show('scan')"><span class="disc">&#9638;</span>Scan</button>
@@ -418,7 +427,8 @@ const nowTime=()=>new Date().toTimeString().slice(0,5);
 const STAGING=window.MIGERA_OPS_STAGING!==false;
 const QUEUE_KEY=STAGING?"mo_queue_staging":"mo_queue";
 let branch=localStorage.getItem("mo_branch")||"Kaslik";
-let role=localStorage.getItem("mo_role")||"staff";
+let session=null;try{session=JSON.parse(sessionStorage.getItem("mo_session")||"null")}catch(e){}
+let role=session?session.role:"staff";
 let view="home",orderTab="new",invType="weekly",invCat="",maintTab="open",checkType="opening",homeArrange=false;
 let cat="",tCat="",tTo="Dekwaneh",qty={},tQty={},waste=[],wasteCat="Food",noWaste=false;
 let clockPos=null,clockMock=null,clockLocStatus="idle",clockLocMsg="",clockAccuracy=null,clockManual=false,detailOrderId=null,detailMaintId=null,maintDraft=null,dashRemote=null,dashError="";
@@ -431,8 +441,8 @@ function saveDb(d){localStorage.setItem("mo_db",JSON.stringify(d))}
 function esc(s){return String(s==null?"":s).replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]))}
 function toast(t){const e=$("toast");e.textContent=t;e.classList.add("show");setTimeout(()=>e.classList.remove("show"),2600)}
 function wa(text){window.open("https://wa.me/?text="+encodeURIComponent(text),"_blank")}
-function who(){return localStorage.getItem("mo_who")||""}
-function staffCode(){return localStorage.getItem("mo_code")||""}
+function who(){return session?session.name:""}
+function staffCode(){return session?session.code:""}
 function isAdmin(){return role==="admin"}
 function isCorrectionAdmin(name){const f=String(name||"").trim().toLowerCase().split(/\s+/)[0];
  return["george","elie","elias","michel"].includes(f)}
@@ -474,15 +484,104 @@ function renderQueue(){const n=queue().length,off=!navigator.onLine;
   (n?'<div class="banner">&#9203; '+n+" waiting"+(STAGING?" (staging, ma byerou7 3al sheet)":"")+
    ' <button class="btn ghost" style="width:auto;min-height:36px;padding:6px 14px;margin:0 0 0 auto" onclick="show(\'profile\')">Shouf</button></div>':"")}
 
+
+/* ---- login + staff codes ----
+   Live: code is checked by backend against Staff tab + Config admin codes
+   in branch workbooks (sheet, never GitHub). Staging: demo codes below,
+   TEST ONLY, removed at go-live when STAGING=false. */
+const DEMO_STAFF=[
+ {name:"Elie",branch:"All",role:"admin",code:"9001",active:true,demo:true},
+ {name:"George",branch:"All",role:"admin",code:"9002",active:true,demo:true},
+ {name:"Michel",branch:"All",role:"admin",code:"9003",active:true,demo:true},
+ {name:"Sara TEST",branch:"Kaslik",role:"staff",code:"1111",active:true,demo:true},
+ {name:"Karim TEST",branch:"Dekwaneh",role:"staff",code:"2222",active:true,demo:true},
+ {name:"Maya TEST",branch:"Jounieh",role:"staff",code:"3333",active:true,demo:true}];
+function staffList(){try{const x=JSON.parse(localStorage.getItem("mo_staff_staging")||"null");
+ if(Array.isArray(x))return x}catch(e){} return DEMO_STAFF.slice()}
+function saveStaffList(x){localStorage.setItem("mo_staff_staging",JSON.stringify(x))}
+function setSession(u,code){session={name:u.name,branch:u.branch,role:u.role,code:code};
+ role=u.role;sessionStorage.setItem("mo_session",JSON.stringify(session));
+ if(u.role!=="admin"&&BRANCHES.includes(u.branch)){branch=u.branch;localStorage.setItem("mo_branch",branch)}
+ localStorage.removeItem("mo_who");localStorage.removeItem("mo_code");localStorage.removeItem("mo_role")}
+function logout(){session=null;role="staff";sessionStorage.removeItem("mo_session");show("login")}
+function renderLogin(){$("demoCodes").innerHTML=STAGING?
+ '<h2>Staging demo codes · TEST ONLY</h2><p class="small">Admin: Elie 9001 · George 9002 · Michel 9003<br>'+
+ 'Staff: Sara TEST Kaslik 1111 · Karim TEST Dekwaneh 2222 · Maya TEST Jounieh 3333<br>'+
+ 'Real codes: backend sheet Config / Staff tab, never hon.</p>':
+ '<p class="small">Code men George / Elie.</p>'}
+function doLogin(){const code=($("loginCode").value||"").trim();
+ if(!code){$("loginMsg").textContent="7ot el code awwal.";return}
+ if(STAGING){const u=staffList().find(x=>x.active&&String(x.code)===code);
+  if(!u){$("loginMsg").textContent="Code ghalat aw staff inactive.";return}
+  setSession(u,code);toast(u.name+" · "+u.branch+" · "+u.role);show("home");return}
+ $("loginMsg").textContent="Checking...";
+ postPayload({action:"login",code:code}).then(r=>{
+  if(!r.ok){$("loginMsg").textContent=r.error||"Code ghalat.";return}
+  setSession(r.user,code);toast(r.user.name+" · "+r.user.branch+" · "+r.user.role);show("home")})
+ .catch(()=>{$("loginMsg").textContent="Ma fi internet / backend ma wsoul. Jarreb marra tene."})}
+let staffEditId=null;
+function staffMgmtHtml(){if(!isAdmin())return "";
+ const list=staffList();
+ const rows=BRANCHES.concat(["All"]).map(b=>{
+  const g=list.filter(x=>x.branch===b);if(!g.length)return "";
+  return '<h2>'+b+'</h2>'+g.map(x=>'<div class="item"><div class="nm"><b>'+esc(x.name)+
+   '</b><span>'+esc(x.role)+(x.demo?" · DEMO TEST":"")+(x.active?"":" · INACTIVE")+
+   '</span></div><button class="btn ghost" style="width:auto;padding:6px 10px" onclick="editStaff(\''+esc(x.code)+'\')">Edit</button></div>').join("")}).join("");
+ const e=staffEditId?list.find(x=>String(x.code)===String(staffEditId)):null;
+ return '<div class="card"><h2>Staff w codes</h2>'+
+ (STAGING?'<p class="small">Staging: el list 3a hal telephone bass. Live: Staff tab bel sheet, el admin byidabbir hon w byerou7 3al backend.</p>':"")+
+ rows+
+ '<label>Esm el staff</label><input id="st_name" value="'+esc(e?e.name:"")+'" placeholder="Esm el staff">'+
+ '<label>Branch</label><select id="st_branch">'+BRANCHES.concat(["All"]).map(b=>'<option '+(e&&e.branch===b?"selected":"")+'>'+b+'</option>').join("")+'</select>'+
+ '<label>Role</label><select id="st_role"><option value="staff" '+(e&&e.role==="staff"?"selected":"")+'>Staff</option><option value="admin" '+(e&&e.role==="admin"?"selected":"")+'>Admin</option></select>'+
+ '<label>Code (4-8 numbers)</label><input id="st_code" type="password" inputmode="numeric" autocomplete="off" placeholder="'+(e?"Code jdid, aw khallih fadi = nafs el code":"Code")+'">'+
+ '<label style="display:flex;gap:8px;align-items:center"><input id="st_active" type="checkbox" style="width:auto" '+(!e||e.active?"checked":"")+'> Active</label>'+
+ '<button class="btn green" onclick="saveStaff()">'+(e?"Save staff":"Add staff")+'</button>'+
+ (e?'<div class="rowbtns"><button class="btn ghost" onclick="staffEditId=null;renderProfile()">Cancel</button>'+
+ '<button class="btn danger" onclick="deleteStaff()">Delete staff</button></div>':"")+'</div>'}
+function editStaff(code){staffEditId=code;renderProfile();window.scrollTo(0,document.body.scrollHeight)}
+function saveStaff(){const name=$("st_name").value.trim(),br=$("st_branch").value,ro=$("st_role").value,
+ code=$("st_code").value.trim(),active=$("st_active").checked;
+ if(!name){alert("7ot esm el staff.");return}
+ if(ro==="admin"&&!["Elie","George","Michel"].includes(name)){alert("Admin bass Elie / George / Michel.");return}
+ if(ro==="admin"&&br!=="All"){alert("Admin branch = All.");return}
+ if(ro==="staff"&&br==="All"){alert("Staff lazim branch wa7ad.");return}
+ let list=staffList();const old=staffEditId?list.find(x=>String(x.code)===String(staffEditId)):null;
+ const finalCode=code||(old?old.code:"");
+ if(!/^[0-9]{4,8}$/.test(finalCode)){alert("El code 4 la 8 numbers.");return}
+ if(list.some(x=>String(x.code)===finalCode&&x!==old)){alert("Hal code mesta3mal, ekhtar code tene.");return}
+ const rec={name:name,branch:br,role:ro,code:finalCode,active:active,demo:STAGING};
+ if(STAGING){if(old)list[list.indexOf(old)]=rec;else list.push(rec);saveStaffList(list);
+  staffEditId=null;toast("Staff saved (staging)");renderProfile();return}
+ postPayload({action:"staffSave",code:staffCode(),adminCode:staffCode(),by:who(),
+  oldCode:old?old.code:"",staff:rec}).then(r=>{
+  if(!r.ok){alert(r.error||"Ma n7afaz");return}
+  staffEditId=null;toast("Staff saved 3al sheet");refreshStaffFromBackend()})
+ .catch(()=>alert("Ma fi internet, ma n7afaz."))}
+function deleteStaff(){if(!confirm("Temsa7 hal staff?"))return;
+ if(STAGING){saveStaffList(staffList().filter(x=>String(x.code)!==String(staffEditId)));
+  staffEditId=null;toast("Staff deleted (staging)");renderProfile();return}
+ postPayload({action:"staffDelete",code:staffCode(),adminCode:staffCode(),by:who(),oldCode:staffEditId})
+ .then(r=>{if(!r.ok){alert(r.error||"Ma nmasa7");return}
+  staffEditId=null;toast("Staff deleted");refreshStaffFromBackend()})
+ .catch(()=>alert("Ma fi internet, ma nmasa7."))}
+function refreshStaffFromBackend(){if(STAGING||!isAdmin())return;
+ postPayload({action:"staffList",code:staffCode(),adminCode:staffCode(),by:who()}).then(r=>{
+  if(r.ok&&Array.isArray(r.staff)){saveStaffList(r.staff);renderProfile()}}).catch(()=>{})}
+
 /* ---- navigation ---- */
 const NAVMAP={home:"home",dashboard:"home",orders:"orders",orderdetail:"orders",scan:"scan",inventory:"inventory",profile:"profile"};
-function show(v){if(v==="dashboard"&&!isAdmin())v="home";
+function show(v){if(!session)v="login";
+ if(v==="dashboard"&&!isAdmin())v="home";
+ $("mainNav").classList.toggle("hidden",v==="login");
  view=v;document.querySelectorAll("main > section").forEach(s=>s.classList.toggle("hidden",s.id!=="view-"+v));
  ["home","orders","scan","inventory","profile"].forEach(n=>$("nav-"+n).classList.toggle("on",NAVMAP[v]===n));
  window.scrollTo(0,0);renderAll()}
-function setBranch(b){saveOrderDraft(false);saveClosingDraft(false);branch=b;localStorage.setItem("mo_branch",b);
+function setBranch(b){if(session&&!isAdmin()&&b!==session.branch){toast("Branch-ak "+session.branch+" bass");return}
+ saveOrderDraft(false);saveClosingDraft(false);branch=b;localStorage.setItem("mo_branch",b);
  clockManual=false;loadOrderDraft();renderAll()}
-function branchSeg(el,fn){$(el).innerHTML=BRANCHES.map(b=>'<button class="'+(b===branch?"on":"")+
+function branchSeg(el,fn){const bs=(session&&!isAdmin())?[session.branch]:BRANCHES;
+ $(el).innerHTML=bs.map(b=>'<button class="'+(b===branch?"on":"")+
  '" onclick="'+fn+"('"+b+"')\">"+b+"</button>").join("")}
 function receivingWaiting(){const d=db();
  return d.orders.filter(o=>o.branch===branch&&o.status==="submitted").length+
@@ -927,12 +1026,11 @@ function renderClock(){$("clockMeta").textContent=today()+" · "+nowTime();
   '<p class="small"><b>'+esc(branch)+"</b> · Radius "+dec.radius+" m</p></div>"+
   '<div class="card"><h2>Schedule el yom</h2>'+schedHtml+
   (mine?'<p class="small"><b>Schedule-ak:</b> '+esc(mine.start)+' - '+esc(mine.end)+'</p>':"")+
-  '<label>Esm el staff</label><input id="schedWho" placeholder="Esm el staff">'+
+  (isAdmin()?'<label>Esm el staff</label><input id="schedWho" placeholder="Esm el staff">'+
   '<div class="rowbtns"><span style="flex:1"><label>Start</label><input id="schedStart" type="time"></span>'+
   '<span style="flex:1"><label>End</label><input id="schedEnd" type="time"></span></div>'+
-  '<button class="btn ghost" onclick="addSchedule()">Add schedule</button></div>'+
-  '<div class="card"><label>Esmak</label><input id="clockWho" value="'+esc(who())+'" placeholder="Esmak hon" onchange="localStorage.setItem(\'mo_who\',this.value.trim());renderClock()">'+
-  '<label>Staff code</label><input id="clockCode" type="password" autocomplete="off" placeholder="Staff code" value="'+esc(staffCode())+'">'+
+  '<button class="btn ghost" onclick="addSchedule()">Add schedule</button>':"")+'</div>'+
+  '<div class="card"><p><b>'+esc(who())+'</b> · '+esc(session?session.branch:branch)+' · '+esc(role)+'</p>'+
   '<div style="margin:10px 0">'+clockLocHtml(dec)+'</div>'+
   '<button class="btn ghost" onclick="readClockPos()">Allow location · E2ra el location</button>'+
   (STAGING?'<label style="display:flex;gap:8px;align-items:center;margin-top:10px"><input type="checkbox" style="width:auto" '+(clockManual?"checked":"")+
@@ -968,12 +1066,10 @@ function readClockPos(){
 function submitClock(kind){const cfg=clockCfg(),dec=clockMock?clockMock:clockDecision(cfg,clockPos);
  const manual=STAGING&&clockManual&&!dec.inside;
  if(!dec.inside&&!manual){alert("Clock bass men da5el el branch. E2ra el location awwal.");return}
- const name=($("clockWho").value||"").trim(),code=$("clockCode").value;
- if(!name){alert("7ot esmak awwal.");return}
- if(!code){alert("7ot el staff code awwal.");return}
+ const name=who(),code=staffCode();
+ if(!name||!code){alert("Login awwal.");show("login");return}
  const sched=mySchedule(name);
  if(scheduleToday().length&&!sched&&!confirm("Ma fi schedule la "+name+" el yom bel "+branch+". Tekammel clock bala schedule?"))return;
- localStorage.setItem("mo_who",name);localStorage.setItem("mo_code",code);
  const d=db(),rec={id:Date.now(),no:"CLK-"+(1001+d.clock.length),branch:branch,date:today(),who:name,
   kind:kind,at:nowTime(),lat:clockPos?clockPos.lat:null,lng:clockPos?clockPos.lng:null,
   distanceM:dec.distance,radiusM:dec.radius,inside:!!dec.inside,manual:manual,
@@ -1289,34 +1385,28 @@ function renderDashboard(){
 
 
 /* ---- profile / settings ---- */
-function renderProfile(){$("profileMeta").textContent=(isAdmin()?"All branches · all access · ":"")+branch+(STAGING?" · Staging":"");
+function renderProfile(){$("profileMeta").textContent=who()+" · "+(session?session.branch:branch)+" · "+role+(STAGING?" · Staging":"");
  const q=queue();
- $("profileBody").innerHTML='<div class="card"><label>Esmak</label>'+
- '<input id="p_who" value="'+esc(who())+'" placeholder="Esmak hon" oninput="localStorage.setItem(\'mo_who\',this.value);renderBadges()">'+
- '<label>Branch</label><div class="seg" id="pBranchSeg"></div>'+
- '<label>Profile</label><div class="seg"><button class="'+(!isAdmin()?"on":"")+'" onclick="setRole(\'staff\')">Staff</button>'+
- ["Elie","George","Michel"].map(n=>'<button class="'+(isAdmin()&&who()===n?"on":"")+
-  '" onclick="setProfilePerson(\''+n+'\')">'+n+"</button>").join("")+"</div>"+
- (isAdmin()?'<p class="small"><b>All branches · all access</b></p>':"")+
- '<label>Staff code</label><input id="p_code" type="password" autocomplete="off" value="'+esc(staffCode())+
- '" placeholder="Staff code" onchange="localStorage.setItem(\'mo_code\',this.value);toast(\'Code n7afaz 3al telephone\')"></div>'+
+ $("\x70rofileBody").innerHTML='<div class="card"><p><b>'+esc(who())+'</b><br><span class="small">'+
+ esc(session?session.branch:branch)+' · '+esc(role)+(isAdmin()?" · All branches · all access":" · Branch wa7ad bass")+'</span></p>'+
+ (isAdmin()?'<label>Branch</label><div class="seg" id="pBranchSeg"></div>':"")+
+ '<button class="btn danger" onclick="logout()">Logout · Switch user</button></div>'+
+ staffMgmtHtml()+
  '<div class="card"><h2>Waiting queue</h2><p class="small">'+q.length+" waiting"+
  (STAGING?" · Staging: ma byerou7o 3al sheet":"")+"</p>"+
  (q.length?'<pre>'+esc(q.map(p=>p.action+" · "+(p.branch||"")+" · "+(p.ref||"")).join("\n"))+"</pre>":"")+
  (STAGING&&q.length?'<button class="btn danger" onclick="setQueue([]);renderAll()">Msa7 el staging queue</button>':"")+
  (!STAGING&&q.length?'<button class="btn green" onclick="flushQueue()">Jarreb eb3at halla2</button>':"")+"</div>"+
- '<div class="card"><h2>Settings</h2><p class="small">Migera Ops · Meetup · v2 staging<br>Branch location: '+
+ '<div class="card"><h2>Settings</h2><p class="small">Migera Ops · Meetup'+(STAGING?" · Staging":"")+'<br>Branch location: '+
  (clockCfg().lat==null?"ba3d ma t7addad":"t7addad")+" · Radius "+clockCfg().radiusM+" m</p>"+
  '<button class="btn ghost" onclick="show(\'notif\')">Reminders w notifications</button>'+
  '<button class="btn ghost" onclick="openLoyalty()">Loyalty Scan</button></div>';
- branchSeg("pBranchSeg","setBranch")}
-function setRole(r){role=r;localStorage.setItem("mo_role",r);if(r!=="admin"&&view==="dashboard")show("home");else renderAll()}
-function setProfilePerson(n){localStorage.setItem("mo_who",n);role="admin";
- localStorage.setItem("mo_role","admin");toast(n+" · all branches · all access");renderAll()}
+ if(isAdmin())branchSeg("pBranchSeg","setBranch")}
 
 /* ---- render all / init ---- */
 function renderAll(){renderQueue();renderBadges();
- if(view==="home")renderHome();
+ if(view==="login")renderLogin();
+ else if(view==="home")renderHome();
  else if(view==="search")renderSearch();
  else if(view==="notif")renderNotif();
  else if(view==="orders")renderOrders();
@@ -1352,8 +1442,7 @@ function demoSeed(kind){ /* staging screenshots/tests only, ?demo= */
     manual:true,scheduleStart:x[2],scheduleEnd:x[3]});
    if(x[5])d.clock.push({id:300+i,no:"CLK-DEMO-O"+i,branch:x[0],date:today(),who:x[1],kind:"out",at:x[5],
     manual:true,scheduleStart:x[2],scheduleEnd:x[3]})});
- saveDb(d);localStorage.setItem("mo_who","George");
- if(kind==="admin"){role="admin";localStorage.setItem("mo_role","admin")}}
+ saveDb(d);setSession({name:"George",branch:"All",role:"admin"},"9002")}
 (function init(){
  $("stagingPill").classList.toggle("hidden",!STAGING);
  const q=new URLSearchParams(location.search);
@@ -1365,6 +1454,7 @@ function demoSeed(kind){ /* staging screenshots/tests only, ?demo= */
  loadOrderDraft();
  const v=q.get("view");
  show(["home","dashboard","orders","inventory","maintenance","maintnew","clock","scan","checklists","closing","profile","search","notif"].includes(v)?v:"home");
+ if(session&&isAdmin())refreshStaffFromBackend();
  if(q.get("tab")){orderTab=q.get("tab");renderAll()}
  flushQueue();
 })();
