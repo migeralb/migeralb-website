@@ -414,6 +414,8 @@ function buildInventoryPayload(inv){return{action:"inventory",branch:inv.branch,
 function buildMaintenancePayload(m){return{action:"maintenance",branch:m.branch,date:m.date,by:m.who,ref:m.no,
  area:m.area,equipment:m.equipment,issue:m.issue,priority:m.priority,status:m.status,
  photoName:m.photoName||"",hasPhoto:!!m.photo}}
+function buildSchedulePayload(x){return{action:"schedule",branch:x.branch,date:x.date,by:x.by,ref:"SCH-"+x.id,
+ staff:x.who,start:x.start,end:x.end}}
 function buildClockPayload(c){return{action:"clock",branch:c.branch,date:c.date,by:c.who,ref:c.no,
  kind:c.kind,at:c.at,lat:c.lat,lng:c.lng,distanceM:c.distanceM,radiusM:c.radiusM,inside:c.inside,
  manual:!!c.manual,accuracyM:c.accuracyM||null,scheduleStart:c.scheduleStart||"",scheduleEnd:c.scheduleEnd||""}}
@@ -625,8 +627,8 @@ function tile(c){const badge=c.badge();
  '<span><b>'+c.title+"</b><small>"+c.small+"</small></span>"+
  '<span class="move"><span onclick="moveCat(\''+c.v+'\',-1,event)">&#8593;</span>'+
  '<span onclick="moveCat(\''+c.v+'\',1,event)">&#8595;</span></span></button>'}
-function renderHome(){$("homeBranch").textContent=isAdmin()?"All branches · "+branch:branch;
- $("homeMeta").textContent=today()+" · "+nowTime()+(who()?" · "+who():"")+(isAdmin()?" · Admin · all access":"");
+function renderHome(){$("homeBranch").textContent=who()||branch;
+ $("homeMeta").textContent=today()+" · "+nowTime()+(isAdmin()?" · Admin · All branches · viewing "+branch:" · "+branch);
  branchSeg("branchSeg","setBranch");
  const hv=homeView();
  $("homeCtl").innerHTML='<button class="'+(hv==="grid"?"on":"")+'" onclick="setHomeView(\'grid\')">Grid</button>'+
@@ -638,7 +640,7 @@ function renderHome(){$("homeBranch").textContent=isAdmin()?"All branches · "+b
 /* ---- search ---- */
 const MODULES=[["dashboard","Dashboard"],["scan","Loyalty Scan"],["orders","Orders & Receiving"],["clock","Clock"],
  ["checklists","Checklists"],["closing","Closing"],["inventory","Jard"],["maintenance","Maintenance"],["profile","Profile"]];
-function renderSearch(){$("searchMeta").textContent=branch;
+function renderSearch(){$("searchMeta").textContent=(who()?who()+" · ":"")+(isAdmin()?"Admin · All branches · viewing "+branch:branch);
  const q=norm($("globalSearch").value||"");
  const mods=MODULES.filter(m=>(m[0]!=="dashboard"||isAdmin())&&(!q||norm(m[1]).includes(q)));
  const items=q?ITEMS.filter(i=>norm(i.name).includes(q)||norm(i.cat).includes(q)).slice(0,30):[];
@@ -1000,7 +1002,7 @@ function clockLocHtml(dec){
    dec.state==="inside"?'<p class="small">Inside branch · '+dec.distance+' m men el branch (radius '+dec.radius+' m).</p>':
    '<p class="small">Outside branch · '+dec.distance+' m men el branch (radius '+dec.radius+' m).</p>');
  return '<span class="pill grey">Location ba3d ma n2ara</span><p class="small">Ekbas Allow location, w ekhtar Allow bel telephone.</p>'}
-function renderClock(){$("clockMeta").textContent=today()+" · "+nowTime();
+function renderClock(){$("clockMeta").textContent=today()+" · "+nowTime()+(who()?" · "+who():"")+(isAdmin()?" · Admin · All branches · viewing "+branch:" · "+branch);
  branchSeg("clockBranchSeg","setBranch");
  const cfg=clockCfg(),dec=clockMock?clockMock:clockDecision(cfg,clockPos);
  const recs=clockToday(),sched=scheduleToday(),mine=mySchedule();
@@ -1030,7 +1032,7 @@ function renderClock(){$("clockMeta").textContent=today()+" · "+nowTime();
   '<div class="rowbtns"><span style="flex:1"><label>Start</label><input id="schedStart" type="time"></span>'+
   '<span style="flex:1"><label>End</label><input id="schedEnd" type="time"></span></div>'+
   '<button class="btn ghost" onclick="addSchedule()">Add schedule</button>':"")+'</div>'+
-  '<div class="card"><p><b>'+esc(who())+'</b> · '+esc(session?session.branch:branch)+' · '+esc(role)+'</p>'+
+  '<div class="card"><p><b>'+esc(who())+'</b> · '+(isAdmin()?"Admin · All branches":esc(session?session.branch:branch)+" · "+esc(role))+'</p>'+
   '<div style="margin:10px 0">'+clockLocHtml(dec)+'</div>'+
   '<button class="btn ghost" onclick="readClockPos()">Allow location · E2ra el location</button>'+
   (STAGING?'<label style="display:flex;gap:8px;align-items:center;margin-top:10px"><input type="checkbox" style="width:auto" '+(clockManual?"checked":"")+
@@ -1043,12 +1045,13 @@ function renderClock(){$("clockMeta").textContent=today()+" · "+nowTime();
    (c.manual?" · Manual staging":c.distanceM!=null?" · "+c.distanceM+" m":"")+"</span></div>"+
    statusPill(c.inside||c.manual?"done":"open")+"</div>").join("")
    :'<p class="small">Ma fi clock el yom ba3d.</p>')+
-  (unsched.length?'<p class="small">'+unsched.length+' clock bala schedule.</p>':"")+'</div>'}
+  (unsched.length?'<p class="small">'+unsched.length+' clock bala schedule.</p>':"")+'</div>'+dataDestHtml()}
 function addSchedule(){const name=($("schedWho").value||"").trim(),st=$("schedStart").value,en=$("schedEnd").value;
  if(!name||!st||!en){alert("7ot esm el staff, start w end.");return}
  const d=db();d.schedule.push({id:Date.now(),branch:branch,date:today(),who:name,start:st,end:en,by:who()});
- saveDb(d);toast("Schedule added · "+name+" "+st+"-"+en);renderClock()}
-function delSchedule(id){const d=db();d.schedule=d.schedule.filter(s=>s.id!==id);saveDb(d);renderClock()}
+ saveDb(d);sync(buildSchedulePayload(d.schedule[d.schedule.length-1]));toast("Schedule added · "+name+" "+st+"-"+en);renderClock()}
+function delSchedule(id){const d=db(),old=d.schedule.find(s=>s.id===id);d.schedule=d.schedule.filter(s=>s.id!==id);
+ saveDb(d);if(old)sync({action:"scheduleDelete",branch:old.branch,date:old.date,by:who(),ref:"SCH-"+old.id,staff:old.who});renderClock()}
 function readClockPos(){
  if(!window.isSecureContext){clockLocStatus="error";clockLocMsg="El location byishtighil bass 3a https. Efta7 el link el rasmi.";renderClock();return}
  if(!navigator.geolocation){clockLocStatus="error";clockLocMsg="El telephone / browser ma bya3te location hon.";renderClock();return}
@@ -1285,6 +1288,11 @@ function fillCorrection(date,ref,usd,ll){$("corr_date").value=date;$("corr_ref")
  $("corr_countUSD").value=usd||"";$("corr_countLL").value=ll||"";
  $("corr_reason").scrollIntoView({behavior:"smooth"})}
 
+function dataDestHtml(){if(!isAdmin())return "";
+ return '<div class="card"><h2>Clock w schedule · wein byerou7o</h2><p class="small">'+
+ 'Live: kel branch 3a sheet-o: <b>Kaslik / Dekwaneh / Jounieh Petty Cash 2027</b>, tab <b>Attendance</b> lal clock in/out w tab <b>Schedule</b> lal schedule.<br>'+
+ (STAGING?'<b>Staging halla2:</b> el clock w el schedule byedallo 3a hal telephone bass (queue), ma byerou7o 3al sheet. Backend el Attendance/Schedule mjahhaz, bass ba3d ma n3amal deploy. Go-live: deploy el backend, ba3den staging off.':
+ 'Backend mjahhaz lal Attendance w Schedule tabs bel branch sheets.')+'</p></div>'}
 /* ---- dashboard (admin) ---- */
 function fetchDash(){const url=(window.MEETUP_OPS_API||"").trim();if(!url){dashError="Backend ma nwasal.";return}
  fetch(url+"?action=dashboard&date="+encodeURIComponent(today()))
@@ -1364,7 +1372,7 @@ function renderDashboard(){
  '<div class="stat"><b>'+d.maintenance.filter(m=>m.status!=="done"&&m.status!=="draft").length+"</b><span>Maintenance open</span></div>"+
  '<div class="stat"><b>'+d.inventory.filter(x=>x.status==="submitted"&&x.date===today()).length+"</b><span>Jard submitted el yom</span></div></div>"+
  '<div class="card"><h2>Attendance el yom · all branches</h2>'+
- (STAGING?'<p class="small">Staging: attendance men hal telephone bass, ba3d ma fi backend clock.</p>':"")+"</div>"+
+ (STAGING?'<p class="small">Staging: attendance w schedule men hal telephone bass, ma byerou7o 3al sheet ba3d.</p>':"")+"</div>"+dataDestHtml()+
  attHtml+
  (alerts.length?'<div class="card"><h2>Alerts</h2>'+alerts.map(a=>'<p class="small">&#9888; '+esc(a)+"</p>").join("")+"</div>":"")+
  '<div class="card"><h2>Orders · Jard · Maintenance · Closing</h2>'+sumHtml+
@@ -1385,13 +1393,13 @@ function renderDashboard(){
 
 
 /* ---- profile / settings ---- */
-function renderProfile(){$("profileMeta").textContent=who()+" · "+(session?session.branch:branch)+" · "+role+(STAGING?" · Staging":"");
+function renderProfile(){$("profileMeta").textContent=who()+" · "+(isAdmin()?"Admin · All branches":(session?session.branch:branch)+" · "+role)+(STAGING?" · Staging":"");
  const q=queue();
  $("\x70rofileBody").innerHTML='<div class="card"><p><b>'+esc(who())+'</b><br><span class="small">'+
- esc(session?session.branch:branch)+' · '+esc(role)+(isAdmin()?" · All branches · all access":" · Branch wa7ad bass")+'</span></p>'+
+ (isAdmin()?"Admin · All branches · all access":esc(session?session.branch:branch)+' · '+esc(role)+" · Branch wa7ad bass")+'</span></p>'+
  (isAdmin()?'<label>Branch</label><div class="seg" id="pBranchSeg"></div>':"")+
  '<button class="btn danger" onclick="logout()">Logout · Switch user</button></div>'+
- staffMgmtHtml()+
+ staffMgmtHtml()+dataDestHtml()+
  '<div class="card"><h2>Waiting queue</h2><p class="small">'+q.length+" waiting"+
  (STAGING?" · Staging: ma byerou7o 3al sheet":"")+"</p>"+
  (q.length?'<pre>'+esc(q.map(p=>p.action+" · "+(p.branch||"")+" · "+(p.ref||"")).join("\n"))+"</pre>":"")+
