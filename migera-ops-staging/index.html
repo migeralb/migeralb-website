@@ -419,7 +419,7 @@ function buildSchedulePayload(x){return{action:"schedule",branch:x.branch,date:x
  staff:x.who,start:x.start,end:x.end}}
 function buildClockPayload(c){return{action:"clock",branch:c.branch,date:c.date,by:c.who,ref:c.no,
  kind:c.kind,at:c.at,lat:c.lat,lng:c.lng,distanceM:c.distanceM,radiusM:c.radiusM,inside:c.inside,
- manual:!!c.manual,accuracyM:c.accuracyM||null,scheduleStart:c.scheduleStart||"",scheduleEnd:c.scheduleEnd||""}}
+ manual:!!c.manual,accuracyM:c.accuracyM||null,scheduleStart:c.scheduleStart||"",scheduleEnd:c.scheduleEnd||"",varianceMins:c.varianceMins==null?null:c.varianceMins,timing:c.timing||""}}
 function queueAdd(q,p){return q.concat([p])}
 function isLocked(rec){return rec&&rec.status!=="draft"}
 /*PURE-END*/
@@ -1009,7 +1009,18 @@ function clockCfg(){const all=window.MIGERA_OPS_BRANCH_GEO||{};return all[branch
 function clockToday(){return db().clock.filter(c=>c.branch===branch&&c.date===today())}
 function scheduleToday(){return db().schedule.filter(s=>s.branch===branch&&s.date===today())}
 function mySchedule(name){const n=String(name||who()||"").trim().toLowerCase();if(!n)return null;
- return scheduleToday().find(s=>String(s.who).trim().toLowerCase()===n)||null}
+ const list=scheduleToday(),exact=list.find(s=>String(s.who).trim().toLowerCase()===n);if(exact)return exact;
+ const first=n.replace(/\s+test$/,"").split(/\s+/)[0];
+ const byFirst=list.filter(s=>String(s.who).trim().toLowerCase().replace(/\s+test$/,"").split(/\s+/)[0]===first);
+ return byFirst.length===1?byFirst[0]:null}
+function clockTiming(sched,kind,at){if(!sched)return{label:"No schedule",varianceMins:null};
+ const target=mins(kind==="out"?sched.end:sched.start),now=mins(at||nowTime());
+ if(target==null||now==null)return{label:"",varianceMins:null};
+ let v=now-target;if(v<-720)v+=1440;if(v>720)v-=1440;
+ const a=Math.abs(v),what=kind==="out"?"shift end":"shift start";
+ return{varianceMins:v,label:a<=5?"On time ("+what+" "+(kind==="out"?sched.end:sched.start)+")":
+  v<0?a+" min early ("+what+" "+(kind==="out"?sched.end:sched.start)+")":
+  a+" min late ("+what+" "+(kind==="out"?sched.end:sched.start)+")"}}
 function schedSel(){if(!schedDate)schedDate=today();return schedDate}
 function dStr(d){return d.getFullYear()+"-"+String(d.getMonth()+1).padStart(2,"0")+"-"+String(d.getDate()).padStart(2,"0")}
 function dParse(x){const a=String(x).split("-");return new Date(+a[0],+a[1]-1,+a[2])}
@@ -1087,6 +1098,10 @@ function renderClock(){$("clockMeta").textContent=today()+" · "+nowTime()+(who(
   '<div class="ring"><span class="dot"></span>'+(dec.state==="outside"?'<span class="me"></span>':"")+"</div>"+
   '<p class="small"><b>'+esc(branch)+"</b> · Radius "+dec.radius+" m</p></div>"+schedCard+
   '<div class="card"><p><b>'+esc(who())+'</b> · '+(isAdmin()?"Admin · All branches":esc(session?session.branch:branch)+" · "+esc(role))+'</p>'+
+  (mine?'<p class="small"><b>Shift-ak el yom · '+esc(branch)+':</b> '+esc(mine.start)+' - '+esc(mine.end)+
+   ' · Clock '+nextKind+' halla2: <b>'+esc(clockTiming(mine,nextKind).label)+'</b></p>'
+   :'<p class="small"><b>Ma fi schedule la '+esc(who())+' el yom bel '+esc(branch)+'.</b> '+
+    'El clock byotlob confirm bala schedule, w byitsajjal "No schedule". Elie / George / Michel bya3mlo el schedule.</p>')+
   '<div style="margin:10px 0">'+clockLocHtml(dec)+'</div>'+
   '<button class="btn ghost" onclick="readClockPos()">Allow location · E2ra el location</button>'+
   (STAGING?'<label style="display:flex;gap:8px;align-items:center;margin-top:10px"><input type="checkbox" style="width:auto" '+(clockManual?"checked":"")+
@@ -1096,7 +1111,7 @@ function renderClock(){$("clockMeta").textContent=today()+" · "+nowTime()+(who(
   '<div class="card"><h2>Attendance el yom</h2>'+
   (recs.length?recs.map(c=>'<div class="item"><div class="nm"><b>'+esc(c.who)+' · Clock '+esc(c.kind)+
    "</b><span>"+esc(c.at)+(c.scheduleStart?" · Schedule "+esc(c.scheduleStart)+"-"+esc(c.scheduleEnd):" · No schedule")+
-   (c.manual?" · Manual staging":c.distanceM!=null?" · "+c.distanceM+" m":"")+"</span></div>"+
+   (c.timing?" · "+esc(c.timing):"")+(c.manual?" · Manual staging":c.distanceM!=null?" · "+c.distanceM+" m":"")+"</span></div>"+
    statusPill(c.inside||c.manual?"done":"open")+'</div><div class="rowbtns"><button class="btn ghost" onclick="copyClockText('+c.id+')">Copy text</button><button class="btn wa" onclick="waClockText('+c.id+')">Open WhatsApp</button></div>').join("")
    :'<p class="small">Ma fi clock el yom ba3d.</p>')+
   (unsched.length?'<p class="small">'+unsched.length+' clock bala schedule.</p>':"")+'</div>'+dataDestHtml()}
@@ -1138,7 +1153,7 @@ function readClockPos(){
     "Location ma n2ara. Esma7 lal location w jarreb marra tene.";
    renderClock()},
   {enableHighAccuracy:true,timeout:15000,maximumAge:0})}
-function clockTextOf(c){return"Clock "+c.kind+" - "+c.who+"\nBranch: "+c.branch+"\nDate: "+c.date+" "+c.at+(c.scheduleStart?"\nSchedule: "+c.scheduleStart+"-"+c.scheduleEnd:"")+(c.distanceM!=null?"\nDistance: "+c.distanceM+" m":"")+(c.manual?"\nManual staging":"")}
+function clockTextOf(c){return"Clock "+c.kind+" - "+c.who+"\nBranch: "+c.branch+"\nDate: "+c.date+" "+c.at+(c.scheduleStart?"\nSchedule: "+c.scheduleStart+"-"+c.scheduleEnd:"\nNo schedule")+(c.timing?"\n"+c.timing:"")+(c.distanceM!=null?"\nDistance: "+c.distanceM+" m":"")+(c.manual?"\nManual staging":"")}
 function copyClockText(id){const c=db().clock.find(x=>x.id===id);if(c)copyAny(clockTextOf(c),"Clock text")}
 function waClockText(id){const c=db().clock.find(x=>x.id===id);if(c)wa(clockTextOf(c))}
 function submitClock(kind){const cfg=clockCfg(),dec=clockMock?clockMock:clockDecision(cfg,clockPos);
@@ -1146,13 +1161,16 @@ function submitClock(kind){const cfg=clockCfg(),dec=clockMock?clockMock:clockDec
  if(!dec.inside&&!manual){alert("Clock bass men da5el el branch. E2ra el location awwal.");return}
  const name=who(),code=staffCode();
  if(!name||!code){alert("Login awwal.");show("login");return}
- const sched=mySchedule(name);
- if(scheduleToday().length&&!sched&&!confirm("Ma fi schedule la "+name+" el yom bel "+branch+". Tekammel clock bala schedule?"))return;
+ const sched=mySchedule(name),timing=clockTiming(sched,kind);
+ if(!sched&&!confirm("Ma fi schedule la "+name+" el yom bel "+branch+".\nClock "+kind+" bala schedule? Byitsajjal No schedule."))return;
+ if(sched&&timing.varianceMins!=null&&timing.varianceMins<-30&&
+  !confirm("Clock "+kind+" "+Math.abs(timing.varianceMins)+" min abel el "+(kind==="out"?"shift end "+sched.end:"shift start "+sched.start)+". Tekammel?"))return;
  const d=db(),rec={id:Date.now(),no:"CLK-"+(1001+d.clock.length),branch:branch,date:today(),who:name,
   kind:kind,at:nowTime(),lat:clockPos?clockPos.lat:null,lng:clockPos?clockPos.lng:null,
   distanceM:dec.distance,radiusM:dec.radius,inside:!!dec.inside,manual:manual,
-  accuracyM:clockAccuracy,scheduleStart:sched?sched.start:"",scheduleEnd:sched?sched.end:""};
- d.clock.push(rec);saveDb(d);toast("Clock "+kind+" · "+rec.at+(manual?" · manual staging":""));
+  accuracyM:clockAccuracy,scheduleStart:sched?sched.start:"",scheduleEnd:sched?sched.end:"",
+  varianceMins:timing.varianceMins,timing:timing.label};
+ d.clock.push(rec);saveDb(d);toast("Clock "+kind+" · "+rec.at+" · "+timing.label+(manual?" · manual staging":""));
  sync(buildClockPayload(rec));renderAll()}
 
 /* ---- loyalty scan: link-out only, live staff page untouched ---- */
