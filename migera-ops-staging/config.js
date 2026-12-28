@@ -3,10 +3,10 @@ window.MEETUP_OPS_API = "https://script.google.com/macros/s/AKfycbzEh-Zsf0HAP15i
 // Migera Ops v1 staging: true = payloads queue on the phone only, nothing
 // reaches the sheets. Set false only at go-live, after Elias/George approve.
 window.MIGERA_OPS_STAGING = true;
-// Clock geofence placeholders. George/Elias set real branch coordinates
-// here (lat/lng) and radius before Clock go-live. Null = clock blocked.
+// Clock geofence. Kaslik pin set by Elias 28 Dec 2026. Dekwaneh/Jounieh
+// pins pending. Null = clock blocked for that branch.
 window.MIGERA_OPS_BRANCH_GEO = {
-  Kaslik:   { lat: null, lng: null, radiusM: 100 },
+  Kaslik:   { lat: 33.9812123, lng: 35.617314, radiusM: 100 },
   Dekwaneh: { lat: null, lng: null, radiusM: 100 },
   Jounieh:  { lat: null, lng: null, radiusM: 100 }
 };
