@@ -1038,7 +1038,7 @@ function clockLocHtml(dec){
 function renderClock(){$("clockMeta").textContent=today()+" · "+nowTime()+(who()?" · "+who():"")+(isAdmin()?" · Admin · All branches · viewing "+branch:" · "+branch);
  branchSeg("clockBranchSeg","setBranch");
  const cfg=clockCfg(),dec=clockMock?clockMock:clockDecision(cfg,clockPos);
- const recs=clockToday(),sched=scheduleToday(),mine=mySchedule();
+ const recs=clockToday(),sched=scheduleToday(),mine=mySchedule(),unsched=recs.filter(c=>!c.scheduleStart);
  const myRecs=recs.filter(c=>String(c.who).trim().toLowerCase()===String(who()||"").trim().toLowerCase());
  const last=(who()?myRecs:recs).slice(-1)[0],nextKind=last&&last.kind==="in"?"out":"in";
  const canClock=dec.inside||(STAGING&&clockManual);
@@ -1064,6 +1064,8 @@ function renderClock(){$("clockMeta").textContent=today()+" · "+nowTime()+(who(
   :'<p class="small">Ma fi coverage, ma fi schedule hal nhar.</p>';
  const editing=editSchedId?db().schedule.find(x=>x.id===editSchedId):null;
  const schedCard='<div class="card"><h2>Schedule · weekly</h2>'+
+  (isAdmin()?'<p class="small"><b>Admin:</b> Elie / George / Michel fina na3mel w n3addel el schedule hon, la ayya branch w ayya date.</p>'
+   :'<p class="small"><b>Read-only la el staff:</b> btshouf schedule branch-ak bass. Elie / George / Michel bass bya3mlo w by3addlo el schedule.</p>')+
   '<label>Date</label><input id="schedDatePick" type="date" value="'+sel+'" onchange="setSchedDate(this.value)">'+
   '<div class="rowbtns"><button class="btn ghost" onclick="moveWeek(-1)">← Week</button>'+
   '<button class="btn ghost" onclick="setSchedDate(today())">Today</button>'+
