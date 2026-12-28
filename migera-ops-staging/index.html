@@ -447,6 +447,8 @@ function saveDb(d){localStorage.setItem("mo_db",JSON.stringify(d))}
 function esc(s){return String(s==null?"":s).replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]))}
 function toast(t){const e=$("toast");e.textContent=t;e.classList.add("show");setTimeout(()=>e.classList.remove("show"),2600)}
 function wa(text){window.open("https://wa.me/?text="+encodeURIComponent(text),"_blank")}
+function copyAny(t,label){if(navigator.clipboard&&navigator.clipboard.writeText)navigator.clipboard.writeText(t).then(()=>toast((label||"Text")+" copied"));else prompt("Copy "+(label||"text"),t)}
+function histBtns(copyFn,waFn){return '<div class="rowbtns"><button class="btn ghost" onclick="'+copyFn+'">Copy text</button><button class="btn wa" onclick="'+waFn+'">Open WhatsApp</button></div>'}
 function who(){return session?session.name:""}
 function staffCode(){return session?session.code:""}
 function isAdmin(){return role==="admin"}
@@ -720,11 +722,19 @@ function deleteOrderDraft(){if(!confirm("Temsa7 el draft?"))return;qty={};
  const d=db();d.orders=d.orders.filter(o=>!(o.branch===branch&&o.status==="draft"));saveDb(d);renderAll();toast("Draft nmasa7")}
 function submitOrder(){const o=saveOrderDraft(false);if(!o){alert("7ot quantity awwal.");return}
  const d=db(),x=d.orders.find(y=>y.id===o.id);x.status="submitted";x.submittedAt=today();x.submittedTime=nowTime();saveDb(d);
- qty={};toast("Submitted la George");sync(buildOrderPayload(x));wa(orderTextOf(x));orderTab="history";renderAll()}
+ qty={};toast("Submitted bel system");sync(buildOrderPayload(x));orderTab="history";renderAll()}
 function orderTextOf(o){const g=supplierGroups(o.items);
  return"Meetup order "+o.no+"\nBranch: "+o.branch+"\nDate: "+(o.date||today())+"\nOrdered by: "+(o.who||"")+"\n\n"+
  Object.keys(g).map(s=>s+":\n"+g[s].map(x=>x.q+(x.unit?" "+x.unit:"")+" x "+x.name).join("\n")).join("\n\n")+
  "\n\nTotal: "+o.items.length+" items, "+o.items.reduce((s,x)=>s+x.q,0)+" quantity"}
+function transferTextOf(t){return"Transfer "+t.no+"\n"+t.from+" la "+t.to+"\nDate: "+t.date+"\nBy: "+(t.who||"")+"\n\n"+t.items.map(x=>x.q+" x "+x.name).join("\n")+"\n\n"+totalsText(t.items)}
+function receivingTextOf(o){const far2=o.items.filter(x=>x.received!=null&&x.received!==x.q);
+ return"Receiving "+o.no+"\nBranch: "+o.branch+"\nDate: "+(o.receivedAt||o.date||"")+"\n\n"+
+ o.items.map(x=>(x.received==null?"-":x.received)+" / "+x.q+" x "+x.name).join("\n")+
+ (far2.length?"\n\nFAR2: "+far2.map(x=>x.name+" "+(x.received-x.q)).join(", "):"\n\nMa fi far2")}
+function recordTextOf(o,isT){return o.status==="received"?receivingTextOf(o):isT?transferTextOf(o):orderTextOf(o)}
+function copyOrderText(id,isT){const o=db()[isT?"transfers":"orders"].find(x=>x.id===id);if(o)copyAny(recordTextOf(o,isT),"Order text")}
+function waOrderText(id,isT){const o=db()[isT?"transfers":"orders"].find(x=>x.id===id);if(o)wa(recordTextOf(o,isT))}
 function pasteOrder(){let added=0,assumed=[],unknown=[];
  for(let line of $("paste").value.split(/\n+/)){line=line.trim().replace(/^[-*•]\s*/,"");if(!line)continue;
   let name,q,mm;
@@ -801,7 +811,7 @@ function renderOrderDetail(){const d=db();let o=null,isT=false;
   '<p class="small">'+(o.submittedAt?"Submitted "+esc(o.submittedAt)+(o.submittedTime?" "+esc(o.submittedTime):"")+" · ":"")+esc(o.who||"")+"</p></div>"+
   (o.status==="submitted"||o.status==="transit"?'<button class="btn green" onclick="orderTab=\'receiving\';show(\'orders\')">Receiving</button>':"")+
   (!isT&&o.status!=="draft"?'<button class="btn ghost" onclick="repeatOrder('+o.id+')">Repeat ka draft jdid</button>':"")+
-  '<button class="btn wa" onclick="wa(orderTextOf(db().'+(isT?"transfers":"orders")+".find(x=>x.id==="+o.id+')))">Eb3at 3al WhatsApp</button>'+
+  histBtns("copyOrderText("+o.id+","+(isT?1:0)+")","waOrderText("+o.id+","+(isT?1:0)+")")+
   (isAdmin()&&o.status!=="draft"?'<button class="btn ghost" onclick="adminCorrectOrder()">Admin correction</button>':"")+
   '<button class="btn ghost" onclick="orderTab=\'history\';show(\'orders\')">Back</button>'}
 function adminCorrectOrder(){alert("Correction el submitted bass la George / Elie / Michel, w btet2akkad bel backend. El order byedal locked 3al telephone.")}
@@ -825,11 +835,7 @@ function confirmRecv(kind,id){const d=db();
  const o=kind==="o"?d.orders.find(x=>x.id===id):d.transfers.find(x=>x.id===id);if(!o)return;
  o.items.forEach((x,i)=>{x.received=parseFloat($("recv-"+kind+"-"+id+"-"+i).value)||0});
  o.status="received";o.receivedAt=today();saveDb(d);toast("Receiving confirmed");
- sync(buildReceivingPayload(o,who(),today()));
- const far2=o.items.filter(x=>x.received!==x.q);
- wa("Receiving "+o.no+"\nBranch: "+branch+"\n"+o.items.map(x=>x.received+" / "+x.q+" x "+x.name).join("\n")+
-  (far2.length?"\n\nFAR2: "+far2.map(x=>x.name+" "+(x.received-x.q)).join(", "):"\n\nMa fi far2"));
- renderAll()}
+ sync(buildReceivingPayload(o,who(),today()));orderTab="history";renderAll()}
 function renderTransfer(){
  $("orderTabBody").innerHTML='<div class="card"><h2>Transfer men Kaslik</h2><label>La ayya branch?</label>'+
  '<div class="seg">'+["Dekwaneh","Jounieh"].map(b=>'<button class="'+(tTo===b?"on":"")+'" onclick="tTo=\''+b+'\';renderTransfer()">'+b+"</button>").join("")+"</div>"+
@@ -847,8 +853,7 @@ function renderTransferItems(){const el=$("tItems");if(!el)return;
 function createTransfer(){const items=lines(tQty);if(!items.length){alert("7ot quantity awwal.");return}
  const d=db(),t={id:Date.now(),no:"TRF-"+(1001+d.transfers.length),from:"Kaslik",to:tTo,branch:"Kaslik",
   date:today(),who:who(),status:"transit",items:items};
- d.transfers.push(t);saveDb(d);tQty={};toast(t.no+" in transit");sync(buildTransferPayload(t));
- wa("Transfer "+t.no+"\nKaslik la "+t.to+"\n"+items.map(x=>x.q+" x "+x.name).join("\n")+"\n"+totalsText(items));
+ d.transfers.push(t);saveDb(d);tQty={};toast(t.no+" in transit \u00b7 bel system");sync(buildTransferPayload(t));
  orderTab="history";renderAll()}
 
 /* ---- jard / inventory: counting only ---- */
@@ -875,8 +880,8 @@ function renderInventory(){$("invMeta").textContent=identityLine()+" · "+today(
   '<button class="btn green" onclick="submitInv()">Submit Jard</button></div>'+
   '<div class="rowbtns"><button class="btn ghost" onclick="copyInvText()">Copy text</button>'+
   '<button class="btn wa" onclick="wa(invText())">Eb3at 3al WhatsApp</button></div>'+
-  (last?'<div class="card"><h2>A5er Jard submitted</h2><p class="small">'+esc(last.no)+" · "+esc(last.date)+" · "+esc(last.who||"")+
-   '</p>'+statusPill(last.status)+"</div>":"");
+  (last?'<div class="card"><h2>A5er Jard submitted \u00b7 history</h2><p class="small">'+esc(last.no)+" · "+esc(last.date)+" · "+esc(last.who||"")+
+   '</p>'+statusPill(last.status)+histBtns("copyInvRecord("+last.id+")","waInvRecord("+last.id+")")+"</div>":"");
  renderInvItems()}
 function invCountsFromDom(){const d=db();let draft=invDraft(d);
  if(!draft){draft={id:Date.now(),no:"JARD-"+(1001+d.inventory.length),branch:branch,type:invType,
@@ -897,12 +902,16 @@ function renderInvItems(){const el=$("invItems");if(!el)return;
    '<input class="countin'+(c==null?" uncounted":"")+'" type="number" inputmode="decimal" min="0" step="any" data-inv="'+esc(i.name)+
    '" value="'+(c==null?"":c)+'" placeholder="—" onchange="invCountsFromDom();renderInventory()"></div>'});
  el.innerHTML=html}
-function invText(){const draft=invCountsFromDom(),counts=draft.counts;
- let out="Jard "+invTypeLabel()+" - "+branch+" - "+today()+(who()?" - "+who():"")+"\n",cur="";
- invItems().forEach(i=>{if(counts[i.name]==null)return;
+function invLabelOf(t){return t==="weekly"?"Weekly":t==="monthend"?"Month-end \u00b7 all items":"Opening"}
+function invTextOf(x){const counts=x.counts||{};
+ let out="Jard "+invLabelOf(x.type)+" - "+x.branch+" - "+x.date+(x.who?" - "+x.who:"")+"\n",cur="";
+ ITEMS.forEach(i=>{if(counts[i.name]==null)return;
   if(i.cat!==cur){cur=i.cat;out+="\n"+cur+":\n"}
   out+=i.name+": "+counts[i.name]+(i.unit?" "+i.unit:"")+"\n"});
  return out.trim()}
+function invText(){const draft=invCountsFromDom();return invTextOf(draft)}
+function copyInvRecord(id){const x=db().inventory.find(y=>y.id===id);if(x)copyAny(invTextOf(x),"Jard text")}
+function waInvRecord(id){const x=db().inventory.find(y=>y.id===id);if(x)wa(invTextOf(x))}
 function copyInvText(){const t=invText();
  if(navigator.clipboard&&navigator.clipboard.writeText)navigator.clipboard.writeText(t).then(()=>toast("Jard text copied"));
  else prompt("Copy Jard text",t)}
@@ -912,7 +921,7 @@ function submitInv(){const draft=invCountsFromDom(),v=inventoryValidate(draft.co
   (v.uncounted.length>12?"\n...":"")+"\nEl fadi mish zero. 3odd kel item, aw 7ot 0 eza fe3liyan ma fi.");return}
  const d=db(),x=d.inventory.find(y=>y.id===draft.id);
  x.status="submitted";x.submittedAt=today();saveDb(d);toast("Count submitted · locked");
- sync(buildInventoryPayload(x));wa(invText());renderAll()}
+ sync(buildInventoryPayload(x));renderAll()}
 
 /* ---- maintenance ---- */
 function setMaintTab(t){maintTab=t;renderAll()}
@@ -976,8 +985,7 @@ function waMaint(id){if(id){const m=db().maintenance.find(x=>x.id===id);if(m)wa(
 function submitMaint(){readMaintForm();
  if(!maintDraft.equipment||!maintDraft.issue){alert("7ot el equipment w el issue awwal.");return}
  maintDraft.status="open";maintDraft.date=today();saveMaintDraft(false);
- toast("Request submitted \u00b7 locked");sync(buildMaintenancePayload(maintDraft));
- wa(maintText(maintDraft));
+ toast("Request submitted \u00b7 locked bel system");sync(buildMaintenancePayload(maintDraft));
  maintDraft=null;maintTab="open";show("maintenance")}
 function openMaint(id){detailMaintId=id;show("maintdetail")}
 function renderMaintDetail(){const m=db().maintenance.find(x=>x.id===detailMaintId);
@@ -1087,7 +1095,7 @@ function renderClock(){$("clockMeta").textContent=today()+" · "+nowTime()+(who(
   (recs.length?recs.map(c=>'<div class="item"><div class="nm"><b>'+esc(c.who)+' · Clock '+esc(c.kind)+
    "</b><span>"+esc(c.at)+(c.scheduleStart?" · Schedule "+esc(c.scheduleStart)+"-"+esc(c.scheduleEnd):" · No schedule")+
    (c.manual?" · Manual staging":c.distanceM!=null?" · "+c.distanceM+" m":"")+"</span></div>"+
-   statusPill(c.inside||c.manual?"done":"open")+"</div>").join("")
+   statusPill(c.inside||c.manual?"done":"open")+'</div><div class="rowbtns"><button class="btn ghost" onclick="copyClockText('+c.id+')">Copy text</button><button class="btn wa" onclick="waClockText('+c.id+')">Open WhatsApp</button></div>').join("")
    :'<p class="small">Ma fi clock el yom ba3d.</p>')+
   (unsched.length?'<p class="small">'+unsched.length+' clock bala schedule.</p>':"")+'</div>'+dataDestHtml()}
 function addSchedule(){if(!isAdmin())return;const name=($("schedWho").value||"").trim(),st=$("schedStart").value,en=$("schedEnd").value,dt=$("schedFormDate").value||schedSel();
@@ -1128,6 +1136,9 @@ function readClockPos(){
     "Location ma n2ara. Esma7 lal location w jarreb marra tene.";
    renderClock()},
   {enableHighAccuracy:true,timeout:15000,maximumAge:0})}
+function clockTextOf(c){return"Clock "+c.kind+" - "+c.who+"\nBranch: "+c.branch+"\nDate: "+c.date+" "+c.at+(c.scheduleStart?"\nSchedule: "+c.scheduleStart+"-"+c.scheduleEnd:"")+(c.distanceM!=null?"\nDistance: "+c.distanceM+" m":"")+(c.manual?"\nManual staging":"")}
+function copyClockText(id){const c=db().clock.find(x=>x.id===id);if(c)copyAny(clockTextOf(c),"Clock text")}
+function waClockText(id){const c=db().clock.find(x=>x.id===id);if(c)wa(clockTextOf(c))}
 function submitClock(kind){const cfg=clockCfg(),dec=clockMock?clockMock:clockDecision(cfg,clockPos);
  const manual=STAGING&&clockManual&&!dec.inside;
  if(!dec.inside&&!manual){alert("Clock bass men da5el el branch. E2ra el location awwal.");return}
@@ -1161,18 +1172,23 @@ function renderChecklists(){$("ckMeta").textContent=identityLine()+" · "+today(
  $("ckList").innerHTML=list.map((c,i)=>'<label class="check'+(s[i]?" done":"")+'">'+
   '<input type="checkbox" '+(s[i]?"checked":"")+' onchange="toggleCheck('+i+',this)">'+
   "<span><b>"+esc(c[0])+"</b><small>"+esc(c[1])+"</small></span></label>").join("");
- const hist=db().checks.filter(c=>c.branch===branch).slice(-4).reverse();
- $("ckHistory").innerHTML=hist.length?'<div class="card"><h2>Submitted</h2>'+hist.map(c=>
+ const hist=db().checks.filter(c=>c.branch===branch).slice(-8).reverse();
+ $("ckHistory").innerHTML=hist.length?'<div class="card"><h2>Submitted \u00b7 history</h2>'+hist.map(c=>
   '<div class="item"><div class="nm"><b>'+esc(c.type)+" · "+esc(c.date)+"</b><span>"+c.done+"/"+c.total+" · "+esc(c.who||"")+
-  '</span></div><span class="pill lock">Locked</span></div>').join("")+"</div>":""}
+  '</span></div><span class="pill lock">Locked</span></div>'+histBtns("copyCheckRecord('"+c.branch+"','"+c.date+"','"+c.type+"')","waCheckRecord('"+c.branch+"','"+c.date+"','"+c.type+"')")).join("")+"</div>":""}
 function checkText(){const s=checkState(),list=CHECKS[checkType];
  return"Meetup "+checkType+" checklist\nBranch: "+branch+"\nDate: "+today()+"\nBy: "+who()+"\n\n"+
  list.map((c,i)=>(s[i]?"[x] ":"[ ] ")+c[0]).join("\n")+($("ckNote").value?"\n\nNote: "+$("ckNote").value:"")}
+function checkTextOf(c){return"Meetup "+c.type+" checklist\nBranch: "+c.branch+"\nDate: "+c.date+"\nBy: "+(c.who||"")+"\n\n"+
+ ((c.items&&c.items.length)?c.items.map(x=>(x.done?"[x] ":"[ ] ")+x.task).join("\n"):c.done+"/"+c.total+" done")+(c.note?"\n\nNote: "+c.note:"")}
+function findCheck(b,d,t){return db().checks.find(c=>c.branch===b&&c.date===d&&c.type===t)}
+function copyCheckRecord(b,d,t){const c=findCheck(b,d,t);if(c)copyAny(checkTextOf(c),"Checklist text")}
+function waCheckRecord(b,d,t){const c=findCheck(b,d,t);if(c)wa(checkTextOf(c))}
 function submitCheck(){const s=checkState(),list=CHECKS[checkType];
  const done=list.filter((_,i)=>s[i]).length;
  if(done<list.length&&!confirm(done+"/"+list.length+" bass. Submit heik?"))return;
  const d=db();d.checks=d.checks.filter(c=>!(c.branch===branch&&c.date===today()&&c.type===checkType));
- d.checks.push({branch:branch,date:today(),type:checkType,who:who(),done:done,total:list.length,note:$("ckNote").value});
+ d.checks.push({branch:branch,date:today(),type:checkType,who:who(),done:done,total:list.length,note:$("ckNote").value,items:list.map((c,i)=>({task:c[0],done:!!s[i]}))});
  saveDb(d);toast("Checklist submitted · locked");
  sync(buildChecklistPayload(branch,today(),checkType,who(),
   list.map((c,i)=>({task:c[0],done:!!s[i]})),$("ckNote").value));renderAll()}
@@ -1298,7 +1314,7 @@ function submitClosing(){const c=closingData();
  const d=db();let o=closingDraftOf(d,c.date);
  if(!o){o={id:Date.now(),no:"CLS-"+(1001+d.closings.length)};d.closings.push(o)}
  Object.assign(o,c);o.status="submitted";o.submittedAt=today();saveDb(d);
- toast("Closing submitted · locked");sync(buildClosingPayload(o,costOf));wa(closingTextOf(o));renderAll()}
+ toast("Closing submitted · locked bel system");sync(buildClosingPayload(o,costOf));renderAll()}
 function submitCorrection(){const date=$("corr_date").value||today(),ref=$("corr_ref").value.trim(),
  newUSD=num("corr_countUSD"),newLL=num("corr_countLL"),reason=$("corr_reason").value.trim(),
  name=who(),adminCode=$("corr_adminCode").value;
@@ -1343,9 +1359,12 @@ function renderClosingHistory(){if(!$("cHistory"))return;
   '<div class="small">'+esc(c.date)+" · "+esc(c.who||"")+"<br>Net "+moneyLL(c.netLL)+
   (c.netUSD?" + "+moneyUSD(c.netUSD):"")+" | ADT "+(c.adt||0)+"<br>Cash on hand "+moneyUSD(c.countUSD)+" + "+moneyLL(c.countLL)+
   "<br>Wastage: "+((c.wastage&&c.wastage.length)?esc(wasteSummary(c.wastage)):(c.noWaste?"ma fi wastage":"ma tsajjal"))+"</div>"+
+  (c.status==="submitted"?histBtns("copyClosingRecord("+c.id+")","waClosingRecord("+c.id+")"):"")+
   (c.status==="submitted"&&isAdmin()?'<button class="btn ghost" onclick="fillCorrection(\''+esc(c.date)+"','"+esc(c.no)+"',"+(c.countUSD||0)+","+(c.countLL||0)+')">Edit / correction (admin)</button>':"")+
   "</div>").join("")
   :'<p class="small">Ma fi closing ba3d.</p>'}
+function copyClosingRecord(id){const c=db().closings.find(x=>x.id===id);if(c)copyAny(closingTextOf(c),"Closing text")}
+function waClosingRecord(id){const c=db().closings.find(x=>x.id===id);if(c)wa(closingTextOf(c))}
 function fillCorrection(date,ref,usd,ll){$("corr_date").value=date;$("corr_ref").value=ref;
  $("corr_countUSD").value=usd||"";$("corr_countLL").value=ll||"";
  $("corr_reason").scrollIntoView({behavior:"smooth"})}
