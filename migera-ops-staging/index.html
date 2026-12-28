@@ -399,10 +399,18 @@ function inventoryValidate(counts,items){
  return{ok:uncounted.length===0,counted:items.length-uncounted.length,total:items.length,uncounted:uncounted}}
 function buildOrderPayload(o){return{action:"order",branch:o.branch,date:o.date,by:o.who,ref:o.no,
  items:o.items.map(i=>({item:i.name,category:i.cat,supplier:i.supplier,qty:i.q}))}}
-function buildReceivingPayload(o,by,date){return{action:"receiving",branch:o.branch||o.to,date:date,by:by,
- ref:"RCV-"+o.no,orderRef:o.no,items:o.items.map(x=>({item:x.name,received:x.received}))}}
-function buildTransferPayload(t){return{action:"transfer",branch:"Kaslik",from:"Kaslik",to:t.to,date:t.date,
- by:t.who,ref:t.no,items:t.items.map(i=>({item:i.name,qty:i.q,unitLbp:i.unitLbp,unitUsd:i.unitUsd}))}}
+function buildReceivingPayload(o,by,date){const base={action:"receiving",branch:o.branch||o.to,date:date,by:by,
+ ref:"RCV-"+o.no,orderRef:o.no,items:o.items.map(x=>({item:x.name,received:x.received}))};
+ if(o.from&&o.to){const tot=transferTotals(Object.assign({},o,{status:"received"}));
+  base.from=o.from;base.to=o.to;base.paymentStatus=paymentOf(o);base.totalLbp=tot.lbp;base.totalUsd=tot.usd}
+ return base}
+function buildTransferPayload(t){const tot=transferTotals(t);return{action:"transfer",branch:t.from||"Kaslik",from:t.from||"Kaslik",to:t.to,date:t.date,
+ by:t.who,ref:t.no,paymentStatus:paymentOf(t),totalLbp:tot.lbp,totalUsd:tot.usd,
+ items:t.items.map(i=>({item:i.name,qty:i.q,unitLbp:priceOf(i).lbp,unitUsd:priceOf(i).usd,
+  lineLbp:lineTotals(i).lbp,lineUsd:lineTotals(i).usd}))}}
+function buildTransferPaymentPayload(t){const tot=transferTotals(t);return{action:"transferPayment",
+ branch:t.from||"Kaslik",from:t.from||"Kaslik",to:t.to,date:today(),by:who(),ref:t.no,
+ paymentStatus:paymentOf(t),paidBy:t.paidBy||"",paidAt:t.paidAt||"",totalLbp:tot.lbp,totalUsd:tot.usd}}
 function buildChecklistPayload(branch,date,type,by,tasks,note){return{action:"checklist",branch:branch,date:date,
  type:type,by:by,ref:"CK-"+branch+"-"+date+"-"+type,tasks:tasks.map(t=>({task:t.task,done:!!t.done,note:note||""}))}}
 function buildClosingPayload(o,costFn){return{action:"closing",branch:o.branch,date:o.date,by:o.who,ref:o.no,note:o.note,
@@ -472,6 +480,40 @@ function totalsOf(items){let lbp=0,usd=0,missing=[];
   if(!c.lbp&&!c.usd)missing.push(x.name)}return{lbp:lbp,usd:usd,missing:missing}}
 function totalsText(items){const t=totalsOf(items),a=[];if(t.lbp)a.push(moneyLL(t.lbp));if(t.usd)a.push(moneyUSD(t.usd));
  return"Total: "+(a.length?a.join(" + "):"ma fi prices")+(t.missing.length?"\nBala price (confirm ma3 George): "+t.missing.join(", "):"")}
+/* ---- transfer pricing + payment: receiving branch pays sending branch ---- */
+function priceOf(x){const c=costOf(x.name);return{lbp:x.unitLbp||c.lbp,usd:x.unitUsd||c.usd}}
+function unitPriceText(x){const c=priceOf(x),a=[];if(c.lbp)a.push(moneyLL(c.lbp));if(c.usd)a.push(moneyUSD(c.usd));
+ return a.length?a.join(" / "):"price ma fi"}
+function lineTotals(x,qty){const c=priceOf(x),q=qty==null?x.q:qty;
+ return c.lbp?{lbp:q*c.lbp,usd:0}:{lbp:0,usd:q*c.usd}}
+function moneyPair(lbp,usd){const a=[];if(lbp)a.push(moneyLL(lbp));if(usd)a.push(moneyUSD(usd));
+ return a.length?a.join(" + "):"ma fi prices"}
+function lineTotalText(x,qty){const t=lineTotals(x,qty);return moneyPair(t.lbp,t.usd)}
+function payableQty(t,x){return t&&t.status==="received"&&x.received!=null?x.received:x.q}
+function transferTotals(t){let lbp=0,usd=0,missing=[];
+ for(const x of (t.items||[])){const lt=lineTotals(x,payableQty(t,x));lbp+=lt.lbp;usd+=lt.usd;
+  const c=priceOf(x);if(!c.lbp&&!c.usd)missing.push(x.name)}
+ return{lbp:lbp,usd:usd,missing:missing}}
+function transferTotalText(t){const tot=transferTotals(t);
+ return moneyPair(tot.lbp,tot.usd)+(tot.missing.length?" (bala price: "+tot.missing.join(", ")+")":"")}
+function paymentOf(t){return t&&t.paymentStatus==="paid"?"paid":"unpaid"}
+function paymentPill(t){return paymentOf(t)==="paid"?'<span class="pill green">Paid</span>':'<span class="pill red">Unpaid</span>'}
+function paymentLineText(t){return"Payment: "+paymentOf(t).toUpperCase()+"\n"+t.to+" btidfa3 la "+t.from+": "+transferTotalText(t)+
+ (paymentOf(t)==="paid"&&t.paidBy?"\nPaid marked by "+t.paidBy+(t.paidAt?" · "+t.paidAt:""):"")}
+function transferLineText(x,qty){const q=qty==null?x.q:qty;
+ return q+" x "+x.name+" @ "+unitPriceText(x)+" = "+lineTotalText(x,q)}
+function markTransferPaid(id,paid){if(!isAdmin()){alert("Admin bass (Elie / George / Michel) bya3mel paid / unpaid.");return}
+ const d=db(),t=d.transfers.find(x=>x.id===id);if(!t)return;
+ t.paymentStatus=paid?"paid":"unpaid";t.paidBy=paid?who():"";t.paidAt=paid?today()+" "+nowTime():"";
+ saveDb(d);toast(t.no+" "+t.paymentStatus.toUpperCase()+" · "+t.to+" la "+t.from+" "+transferTotalText(t));
+ sync(buildTransferPaymentPayload(t));renderAll()}
+function paymentCardHtml(t){return '<div class="card"><h2>Payment · '+esc(t.to)+' btidfa3 la '+esc(t.from)+'</h2>'+
+ '<p><b>'+esc(transferTotalText(t))+'</b> '+paymentPill(t)+'</p>'+
+ (paymentOf(t)==="paid"&&t.paidBy?'<p class="small">Paid marked by '+esc(t.paidBy)+(t.paidAt?" · "+esc(t.paidAt):"")+'</p>':"")+
+ (isAdmin()?(paymentOf(t)==="paid"
+   ?'<button class="btn ghost" onclick="markTransferPaid('+t.id+',0)">Mark unpaid</button>'
+   :'<button class="btn green" onclick="markTransferPaid('+t.id+',1)">Mark paid</button>')
+  :'<p class="small">El admin (Elie / George / Michel) bya3mel paid bas yousal el dafe3.</p>')+"</div>"}
 function supplierGroups(items){const g={};items.forEach(i=>{const s=i.supplier||"Supplier: confirm ma3 George";
  (g[s]=g[s]||[]).push(i)});return g}
 
@@ -732,11 +774,16 @@ function orderTextOf(o){const g=supplierGroups(o.items);
  return"Meetup order "+o.no+"\nBranch: "+o.branch+"\nDate: "+(o.date||today())+"\nOrdered by: "+(o.who||"")+"\n\n"+
  Object.keys(g).map(s=>s+":\n"+g[s].map(x=>x.q+(x.unit?" "+x.unit:"")+" x "+x.name).join("\n")).join("\n\n")+
  "\n\nTotal: "+o.items.length+" items, "+o.items.reduce((s,x)=>s+x.q,0)+" quantity"}
-function transferTextOf(t){return"Transfer "+t.no+"\n"+t.from+" la "+t.to+"\nDate: "+t.date+"\nBy: "+(t.who||"")+"\n\n"+t.items.map(x=>x.q+" x "+x.name).join("\n")+"\n\n"+totalsText(t.items)}
+function transferTextOf(t){return"Transfer "+t.no+"\n"+t.from+" la "+t.to+"\nDate: "+t.date+"\nBy: "+(t.who||"")+"\n\n"+
+ t.items.map(x=>transferLineText(x)).join("\n")+"\n\nGrand total: "+transferTotalText(t)+"\n"+paymentLineText(t)}
 function receivingTextOf(o){const far2=o.items.filter(x=>x.received!=null&&x.received!==x.q);
- return"Receiving "+o.no+"\nBranch: "+o.branch+"\nDate: "+(o.receivedAt||o.date||"")+"\n\n"+
- o.items.map(x=>(x.received==null?"-":x.received)+" / "+x.q+" x "+x.name).join("\n")+
- (far2.length?"\n\nFAR2: "+far2.map(x=>x.name+" "+(x.received-x.q)).join(", "):"\n\nMa fi far2")}
+ const isT=!!(o.from&&o.to);
+ const head=isT?"Receiving transfer "+o.no+"\n"+o.from+" la "+o.to:"Receiving "+o.no+"\nBranch: "+o.branch;
+ const lines=isT?o.items.map(x=>(x.received==null?"-":x.received)+" / "+x.q+" x "+x.name+" @ "+unitPriceText(x)+" = "+lineTotalText(x,payableQty(o,x))).join("\n")
+  :o.items.map(x=>(x.received==null?"-":x.received)+" / "+x.q+" x "+x.name).join("\n");
+ return head+"\nDate: "+(o.receivedAt||o.date||"")+"\n\n"+lines+
+ (far2.length?"\n\nFAR2: "+far2.map(x=>x.name+" "+(x.received-x.q)).join(", "):"\n\nMa fi far2")+
+ (isT?"\n\nGrand total (3al received): "+transferTotalText(o)+"\n"+paymentLineText(o):"")}
 function recordTextOf(o,isT){return o.status==="received"?receivingTextOf(o):isT?transferTextOf(o):orderTextOf(o)}
 function copyOrderText(id,isT){const o=db()[isT?"transfers":"orders"].find(x=>x.id===id);if(o)copyAny(recordTextOf(o,isT),"Order text")}
 function waOrderText(id,isT){const o=db()[isT?"transfers":"orders"].find(x=>x.id===id);if(o)wa(recordTextOf(o,isT))}
@@ -799,7 +846,8 @@ function renderOrderHistory(){const d=db();
  const tr=d.transfers.filter(t=>isAdmin()||t.to===branch||t.from===branch).slice().reverse();
  $("orderTabBody").innerHTML=(list.length||tr.length)?
   list.map(orderBox).join("")+tr.map(t=>'<button class="mrow" onclick="openTransfer('+t.id+')"><span class="ic">&#8646;</span><span style="flex:1"><b>'+
-   esc(t.no)+" · "+esc(t.from)+" la "+esc(t.to)+"</b><small>"+esc(t.date)+" · "+t.items.length+" items</small></span>"+statusPill(t.status)+"</button>").join("")
+   esc(t.no)+" · "+esc(t.from)+" la "+esc(t.to)+"</b><small>"+esc(t.date)+" · "+t.items.length+" items · "+esc(transferTotalText(t))+
+   " · "+esc(t.to)+" btidfa3 la "+esc(t.from)+"</small></span>"+statusPill(t.status)+" "+paymentPill(t)+"</button>").join("")
   :'<div class="card empty"><div class="big">&#128203;</div><b>Ma fi orders ba3d</b>Awwal order byebayyen hon.</div>'}
 function openOrder(id){detailOrderId=id;show("orderdetail")}
 function openTransfer(id){detailOrderId="t"+id;show("orderdetail")}
@@ -808,11 +856,14 @@ function renderOrderDetail(){const d=db();let o=null,isT=false;
  else o=d.orders.find(x=>x.id===detailOrderId);
  if(!o){$("orderDetailBody").innerHTML='<div class="card empty"><b>Ma la2ayna el order</b></div>';return}
  const g=supplierGroups(o.items);
- $("orderDetailBody").innerHTML="<h1>Order "+esc(o.no)+'</h1><p class="sub">'+esc(isT?o.from+" la "+o.to:o.branch)+
-  " · "+esc(o.date||"")+"</p>"+statusPill(o.status)+
+ $("orderDetailBody").innerHTML="<h1>"+(isT?"Transfer ":"Order ")+esc(o.no)+'</h1><p class="sub">'+esc(isT?o.from+" la "+o.to:o.branch)+
+  " · "+esc(o.date||"")+"</p>"+statusPill(o.status)+(isT?" "+paymentPill(o):"")+
   '<div class="card">'+Object.keys(g).map(s=>"<b>"+esc(s)+"</b>"+g[s].map(x=>'<div class="item"><div class="nm"><b>'+esc(x.name)+
-   "</b><span>"+esc(x.cat||"")+(x.received!=null?" · received "+x.received:"")+'</span></div><b>'+x.q+"</b></div>").join("")).join("")+
+   "</b><span>"+esc(x.cat||"")+(isT?" · @ "+esc(unitPriceText(x)):"")+(x.received!=null?" · received "+x.received:"")+
+   '</span></div><b>'+(isT?x.q+" = "+esc(lineTotalText(x,payableQty(o,x))):x.q)+"</b></div>").join("")).join("")+
+  (isT?'<p><b>Grand total: '+esc(transferTotalText(o))+"</b>"+(o.status==="received"?' <span class="small">(3al received quantity)</span>':"")+"</p>":"")+
   '<p class="small">'+(o.submittedAt?"Submitted "+esc(o.submittedAt)+(o.submittedTime?" "+esc(o.submittedTime):"")+" · ":"")+esc(o.who||"")+"</p></div>"+
+  (isT?paymentCardHtml(o):"")+
   (o.status==="submitted"||o.status==="transit"?'<button class="btn green" onclick="orderTab=\'receiving\';show(\'orders\')">Receiving</button>':"")+
   (!isT&&o.status!=="draft"?'<button class="btn ghost" onclick="repeatOrder('+o.id+')">Repeat ka draft jdid</button>':"")+
   histBtns("copyOrderText("+o.id+","+(isT?1:0)+")","waOrderText("+o.id+","+(isT?1:0)+")")+
@@ -831,9 +882,21 @@ function renderReceiving(){const d=db();let h="";
    '<p class="small">'+esc(o.date||"")+" · "+esc(o.who||"")+"</p>"+recvForm("o",o.id,o.items)+importCard('recv:o:'+o.id)+
    '<button class="btn green" onclick="confirmRecv(\'o\','+o.id+')">Confirm receiving</button></div>'});
  d.transfers.filter(t=>t.to===branch&&t.status==="transit").forEach(t=>{
-  h+='<div class="card"><b>'+esc(t.no)+" · "+esc(t.from)+" la "+esc(t.to)+"</b> "+statusPill(t.status)+
-   '<p class="small">'+esc(t.date)+"</p>"+recvForm("t",t.id,t.items)+importCard('recv:t:'+t.id)+
-   '<button class="btn green" onclick="confirmRecv(\'t\','+t.id+')">Confirm receiving</button></div>'});
+  h+='<div class="card"><b>'+esc(t.no)+" · "+esc(t.from)+" la "+esc(t.to)+"</b> "+statusPill(t.status)+" "+paymentPill(t)+
+   '<p class="small">'+esc(t.date)+"</p>"+
+   t.items.map(x=>'<p class="small">'+esc(transferLineText(x))+"</p>").join("")+
+   '<p><b>Grand total: '+esc(transferTotalText(t))+"</b><br><span class=\"small\">"+esc(t.to)+" btidfa3 la "+esc(t.from)+
+   " · el total el neha2e 3al received quantity</span></p>"+
+   recvForm("t",t.id,t.items)+importCard('recv:t:'+t.id)+
+   '<button class="btn green" onclick="confirmRecv(\'t\','+t.id+')">Confirm receiving</button>'+
+   (isAdmin()&&paymentOf(t)==="unpaid"?'<button class="btn ghost" onclick="markTransferPaid('+t.id+',1)">Mark paid</button>':"")+"</div>"});
+ d.transfers.filter(t=>t.to===branch&&t.status==="received"&&paymentOf(t)==="unpaid").forEach(t=>{
+  h+='<div class="card"><b>'+esc(t.no)+" · "+esc(t.from)+" la "+esc(t.to)+"</b> "+statusPill(t.status)+" "+paymentPill(t)+
+   '<p><b>'+esc(t.to)+" btidfa3 la "+esc(t.from)+": "+esc(transferTotalText(t))+"</b></p>"+
+   t.items.map(x=>'<p class="small">'+esc(transferLineText(x,payableQty(t,x)))+"</p>").join("")+
+   histBtns("copyOrderText("+t.id+",1)","waOrderText("+t.id+",1)")+
+   (isAdmin()?'<button class="btn green" onclick="markTransferPaid('+t.id+',1)">Mark paid</button>'
+    :'<p class="small">El admin bya3mel paid bas yousal el dafe3.</p>')+"</div>"});
  $("orderTabBody").innerHTML=h||'<div class="card empty"><div class="big">&#10003;</div><b>Ma fi shi la el receiving</b>Bas yousal order aw transfer, byebayyen hon.</div>'}
 function confirmRecv(kind,id){const d=db();
  const o=kind==="o"?d.orders.find(x=>x.id===id):d.transfers.find(x=>x.id===id);if(!o)return;
@@ -917,7 +980,8 @@ function renderTransfer(){
  '</div>'+importCard('transfer')+
  '<div class="card"><label>Aw fattesh item item</label><input type="search" id="tSearch" placeholder="Item..." oninput="renderTransferItems()"></div>'+
  '<div id="tItems"></div><div class="card"><pre id="tPreview">Ma fi shi ba3d.</pre>'+
- '<button class="btn" onclick="createTransfer()">Eb3at transfer (in transit)</button></div>';
+ '<button class="btn" onclick="createTransfer()">Eb3at transfer (in transit)</button>'+
+ '<button class="btn wa" onclick="wa(transferTextOf({no:\'(draft)\',from:\'Kaslik\',to:tTo,date:today(),who:who(),status:\'transit\',paymentStatus:\'unpaid\',items:lines(tQty)}))">Eb3at 3al WhatsApp</button></div>';
  renderTransferItems()}
 function renderTransferItems(){const el=$("tItems");if(!el)return;
  const s=norm(($("tSearch")||{}).value||"");
@@ -925,11 +989,13 @@ function renderTransferItems(){const el=$("tItems");if(!el)return;
  el.innerHTML=list.length?list.map(i=>itemRow(i,tQty,"tbump")).join("")
   :'<div class="card empty"><b>Ma fi items</b></div>';
  const items=lines(tQty),p=$("tPreview");
- if(p)p.textContent=items.length?items.map(x=>x.q+" x "+x.name+" @ "+costText(x.name)).join("\n")+"\n"+totalsText(items):"Ma fi shi ba3d."}
+ if(p){const draft={from:"Kaslik",to:tTo,status:"transit",paymentStatus:"unpaid",items:items};
+  p.textContent=items.length?items.map(x=>transferLineText(x)).join("\n")+
+   "\n\nGrand total: "+transferTotalText(draft)+"\n"+paymentLineText(draft):"Ma fi shi ba3d."}}
 function createTransfer(){const items=lines(tQty);if(!items.length){alert("7ot quantity awwal.");return}
  const d=db(),t={id:Date.now(),no:"TRF-"+(1001+d.transfers.length),from:"Kaslik",to:tTo,branch:"Kaslik",
-  date:today(),who:who(),status:"transit",items:items};
- d.transfers.push(t);saveDb(d);tQty={};toast(t.no+" in transit \u00b7 bel system");sync(buildTransferPayload(t));
+  date:today(),who:who(),status:"transit",paymentStatus:"unpaid",paidBy:"",paidAt:"",items:items};
+ d.transfers.push(t);saveDb(d);tQty={};toast(t.no+" in transit · "+transferTotalText(t)+" · UNPAID");sync(buildTransferPayload(t));
  orderTab="history";renderAll()}
 
 
@@ -1962,11 +2028,14 @@ function renderDashboard(){
   const maint=d.maintenance.filter(m=>m.branch===b&&m.status!=="done"&&m.status!=="draft");
   const urg=maint.filter(m=>m.priority==="urgent").length;
   const closing=d.closings.filter(c=>c.branch===b&&c.date===today()&&c.status==="submitted").slice(-1)[0];
+  const unpaidTr=d.transfers.filter(t=>t.to===b&&paymentOf(t)==="unpaid");
+  const unpaidTot=unpaidTr.reduce((a,t)=>{const x=transferTotals(t);a.lbp+=x.lbp;a.usd+=x.usd;return a},{lbp:0,usd:0});
   return"<p><b>"+b+'</b><br><span class="small">Orders: '+wait+" waiting receiving · "+draft+" draft · "+rec+" received el yom<br>"+
    "Jard el yom: "+(jardSub.length?jardSub.map(x=>esc(x.type)+" submitted").join(", "):"ba3d ma nba3at")+
    (jard.some(x=>x.status==="draft")?" · draft mawjoud":"")+"<br>"+
    "Maintenance: "+maint.length+" open"+(urg?" · "+urg+" urgent":"")+"<br>"+
-   "Closing el yom: "+(closing?"submitted"+(closing.netLL?" · Net "+moneyLL(closing.netLL):""):"ba3d ma nba3at")+
+   "Closing el yom: "+(closing?"submitted"+(closing.netLL?" · Net "+moneyLL(closing.netLL):""):"ba3d ma nba3at")+"<br>"+
+   "Transfers unpaid: "+unpaidTr.length+(unpaidTr.length?" · "+b+" btidfa3 "+moneyPair(unpaidTot.lbp,unpaidTot.usd):"")+
    "</span></p>"}).join("");
  $("dashBody").innerHTML=
  '<div class="stats"><div class="stat"><b>'+inNow+"</b><span>In now · all branches</span></div>"+
@@ -2041,6 +2110,8 @@ function demoSeed(kind){ /* staging screenshots/tests only, ?demo= */
  d.orders.push({id:1,no:"ORD-104",branch:"Kaslik",status:"submitted",date:today(),who:"George",
   submittedAt:today(),submittedTime:"09:14",items:items});
  d.orders.push({id:2,no:"ORD-105",branch:"Kaslik",status:"draft",date:today(),who:"George",items:items.slice(0,3)});
+ d.transfers.push({id:1,no:"TRF-1001",from:"Kaslik",to:"Dekwaneh",branch:"Kaslik",status:"transit",
+  paymentStatus:"unpaid",paidBy:"",paidAt:"",date:today(),who:"George",items:items});
  d.maintenance.push({id:1,no:"MNT-1001",branch:"Kaslik",status:"open",date:today(),who:"George",area:"Bar",
   equipment:"Espresso machine",issue:"Leak under group head",priority:"urgent",photo:"",photoName:""});
  d.maintenance.push({id:2,no:"MNT-1002",branch:"Kaslik",status:"inprogress",date:today(),who:"George",area:"Store",
