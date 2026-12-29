@@ -444,6 +444,7 @@ let branch=localStorage.getItem("mo_branch")||"Kaslik";
 let session=null;try{session=JSON.parse(sessionStorage.getItem("mo_session")||"null")}catch(e){}
 ["mo_who","mo_code","mo_role","mo_profile","mo_user"].forEach(k=>{try{localStorage.removeItem(k)}catch(e){}});
 if(session&&session.v!==2){session=null;try{sessionStorage.removeItem("mo_session")}catch(e){}}
+if(session&&!STAGING&&["9001","9002","9003","1111","2222","3333"].includes(String(session.code||""))){session=null;try{sessionStorage.removeItem("mo_session")}catch(e){}}
 if(session&&["elie","elias","george","michel"].includes(String(session.name||"").trim().toLowerCase())){session.branch="All";session.role="admin"}
 let role=session?session.role:"staff";
 let view="home",orderTab="new",invType="weekly",invCat="",maintTab="open",checkType="opening",homeArrange=false;
@@ -2124,9 +2125,9 @@ function demoSeed(kind){ /* staging screenshots/tests only, ?demo= */
 (function init(){
  $("stagingPill").classList.toggle("hidden",!STAGING);
  const q=new URLSearchParams(location.search);
- if(q.get("demo"))demoSeed(q.get("demo"));
- if(q.get("demo")==="clock-in")clockMock={state:"inside",inside:true,distance:42,radius:100};
- if(q.get("demo")==="clock-out")clockMock={state:"outside",inside:false,distance:380,radius:100};
+ if(STAGING&&q.get("demo"))demoSeed(q.get("demo"));
+ if(STAGING&&q.get("demo")==="clock-in")clockMock={state:"inside",inside:true,distance:42,radius:100};
+ if(STAGING&&q.get("demo")==="clock-out")clockMock={state:"outside",inside:false,distance:380,radius:100};
  const b=q.get("branch");if(BRANCHES.includes(b)){branch=b;localStorage.setItem("mo_branch",b)}
  if(q.get("check"))checkType=q.get("check")==="closing"?"closing":"opening";
  loadOrderDraft();

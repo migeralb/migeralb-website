@@ -1,8 +1,7 @@
 // Meetup Ops backend, Apps Script web app deployed by Elias 23 Dec 2026.
 window.MEETUP_OPS_API = "https://script.google.com/macros/s/AKfycbzEh-Zsf0HAP15iEUPLF0LgvoZoFQ0PBVeUQEq1v-TlQF2eeteS5J3ZLJ3v53raQjsc/exec";
-// Migera Ops v1 staging: true = payloads queue on the phone only, nothing
-// reaches the sheets. Set false only at go-live, after Elias/George approve.
-window.MIGERA_OPS_STAGING = true;
+// Migera Ops v1 live: backend deployed and admin codes recorded 29 Dec 2026.
+window.MIGERA_OPS_STAGING = false;
 // Clock geofence. Kaslik/Dekwaneh/Jounieh pins set by Elias 28 Dec 2026.
 // Null = clock blocked for that branch.
 window.MIGERA_OPS_BRANCH_GEO = {
