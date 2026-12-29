@@ -374,7 +374,8 @@ const BRANCHES=["Kaslik","Dekwaneh","Jounieh"];
    Catalog supplier SAGE & SAVVY decides the Sage list (15 items). */
 const WAREHOUSE="Warehouse";
 function uid(){return Date.now()*1000+Math.floor(Math.random()*1000)}
-function isSageItem(name){const i=ITEMS.find(x=>x.name===name);return !!i&&i.supplier===SAGE}
+const SAGE_NAMES=new Set(["Croissant Cheese","Croissant Chocolate","Spinach Feta Pretzel","Turkey & Cheese Pretzel","Chocolate Cookies","Chocolate Injected Muffin","Halloumi Sandwich","Halloumi Bagel","Turkey & Cheese Club","Tuna Club","Chicken Caesar Wrap","Chicken Avocado Wrap","Greek Salad","Tuna Salad","Chicken Caesar Salad"]);
+function isSageItem(name){return SAGE_NAMES.has(name)}
 function itemOrderType(name){return isSageItem(name)?"sage":"warehouse"}
 function orderTypeOf(o){if(!o)return"warehouse";if(o.orderType)return o.orderType;
  if(o.destination===WAREHOUSE)return"warehouse-purchase";
@@ -385,8 +386,15 @@ function orderTypeLabel(t){return t==="sage"?"SAGE & SAVVY":t==="warehouse"?"War
 function orderSourceOf(o){const t=orderTypeOf(o);
  return o.sourceCostCenter||(t==="sage"?SAGE:t==="warehouse"?WAREHOUSE:t==="warehouse-purchase"?"Supplier":(o.supplier||""))}
 function orderDestOf(o){return o.destination||o.branch||""}
-function itemsForOrderType(t){return ITEMS.filter(i=>t==="sage"?i.supplier===SAGE:i.supplier!==SAGE)}
-function catsForOrderType(t){return["",...new Set(itemsForOrderType(t).map(i=>i.cat))]}
+const WH_CAT_ORDER=["Packaging","Milk + Dairy","Coffee + Tea + Syrup","Drinks","Retail","Cigarettes","Alcohol"];
+function itemsForOrderType(t){if(t==="sage")return ITEMS.filter(i=>isSageItem(i.name));
+ return ITEMS.filter(i=>!isSageItem(i.name)).slice().sort((a,b)=>{
+  const ra=WH_CAT_ORDER.indexOf(a.cat),rb=WH_CAT_ORDER.indexOf(b.cat);
+  return (ra<0?99:ra)-(rb<0?99:rb)})}
+function catsForOrderType(t){const cats=[...new Set(itemsForOrderType(t).map(i=>i.cat))];
+ if(t!=="sage")cats.sort((a,b)=>{const ra=WH_CAT_ORDER.indexOf(a),rb=WH_CAT_ORDER.indexOf(b);
+  return (ra<0?99:ra)-(rb<0?99:rb)});
+ return["",...cats]}
 function orderPayable(o){const t=orderTypeOf(o);return t==="warehouse"||t==="warehouse-purchase"}
 function orderTotals(o){return transferTotals(o)}
 const CHECKS={
@@ -813,7 +821,7 @@ function renderSearch(){$("searchMeta").textContent=(who()?who()+" · ":"")+(isA
  const items=q?ITEMS.filter(i=>norm(i.name).includes(q)||norm(i.cat).includes(q)).slice(0,30):[];
  $("searchResults").innerHTML=
   (mods.length?'<div class="card"><h2>Modules</h2>'+mods.map(m=>'<button class="mrow" onclick="show(\''+m[0]+'\')"><span class="ic">&#8250;</span><span><b>'+m[1]+"</b></span></button>").join("")+"</div>":"")+
-  (q?(items.length?'<div class="card"><h2>Items</h2>'+items.map(i=>'<div class="item"><div class="nm"><b>'+esc(i.name)+"</b><span>"+esc(i.cat)+"</span></div>"+
+  (q?(items.length?'<div class="card"><h2>Items</h2>'+items.map(i=>'<div class="item"><div class="nm"><b>'+esc(i.name)+"</b><span>"+esc(i.cat)+" · "+(isSageItem(i.name)?SAGE:WAREHOUSE)+"</span></div>"+
    '<button class="btn ghost" style="width:auto;min-height:42px;padding:8px 14px;margin:0" onclick="orderItem(\''+esc(i.name).replace(/'/g,"\\'")+'\')">Order</button></div>').join("")+"</div>"
    :'<div class="card empty"><div class="big">&#8981;</div><b>Ma fi natije</b>Jarreb esm tene.</div>'):"")}
 function orderItem(name){saveOrderDraft(false);orderType=itemOrderType(name);orderTab=orderType;
@@ -910,13 +918,13 @@ function submitOrder(){const o=saveOrderDraft(false);if(!o){alert("7ot quantity 
 function orderTextOf(o){const t=orderTypeOf(o);
  return orderTypeLabel(t)+" order "+o.no+"\nFrom: "+orderSourceOf(o)+
  "\nLa: "+orderDestOf(o)+"\nDate: "+(o.date||today())+"\nOrdered by: "+(o.who||"")+"\n\n"+
- o.items.map(x=>x.q+(x.unit?" "+x.unit:"")+" x "+x.name+
+ o.items.filter(x=>t==="sage"?isSageItem(x.name):!isSageItem(x.name)).map(x=>x.q+(x.unit?" "+x.unit:"")+" x "+x.name+
   (isAdmin()?" @ "+costText(x.name):"")).join("\n")+
- "\n\nTotal: "+o.items.length+" items, "+o.items.reduce((s,x)=>s+x.q,0)+" quantity"+
+ "\n\nTotal: "+o.items.filter(x=>t==="sage"?isSageItem(x.name):!isSageItem(x.name)).length+" items, "+o.items.filter(x=>t==="sage"?isSageItem(x.name):!isSageItem(x.name)).reduce((s,x)=>s+x.q,0)+" quantity"+
  (isAdmin()?"\n"+totalsText(o.items):"")+
  (orderPayable(o)?"\n"+paymentLineText(o):"")}
 function transferTextOf(t){return"Transfer "+t.no+"\n"+t.from+" la "+t.to+"\nDate: "+t.date+"\nBy: "+(t.who||"")+"\n\n"+
- t.items.map(x=>transferLineText(x)).join("\n")+"\n\nGrand total: "+transferTotalText(t)+"\n"+paymentLineText(t)}
+ t.items.filter(x=>!isSageItem(x.name)).map(x=>transferLineText(x)).join("\n")+"\n\nGrand total: "+transferTotalText(t)+"\n"+paymentLineText(t)}
 function receivingTextOf(o){const far2=o.items.filter(x=>x.received!=null&&x.received!==x.q);
  const isT=!!(o.from&&o.to);
  const head=isT?"Receiving Warehouse dispatch "+o.no+"\n"+o.from+" la "+o.to
@@ -1221,7 +1229,7 @@ function createTransfer(){const items=lines(tQty).filter(x=>!isSageItem(x.name))
 /* ---- Warehouse stock + purchases (admin, separate cost center) ---- */
 function warehouseStockRows(d){
  const stock={};
- const add=(name,q)=>{stock[name]=(stock[name]||0)+q};
+ const add=(name,q)=>{if(isSageItem(name))return;stock[name]=(stock[name]||0)+q};
  d.orders.filter(o=>orderTypeOf(o)==="warehouse-purchase"&&o.status==="received")
   .forEach(o=>o.items.forEach(x=>add(x.name,x.received==null?x.q:x.received)));
  d.orders.filter(o=>orderTypeOf(o)==="warehouse"&&o.status==="received")
@@ -1328,12 +1336,19 @@ function impCapture(ctx){try{
 function impDel(ctx,i){impCapture(ctx);impState(ctx).rows.splice(i,1);impRerender(ctx)}
 function impOpts(list,cur){return list.map(o=>{const v=Array.isArray(o)?o[0]:o,l=Array.isArray(o)?o[1]:o;
  return '<option value="'+esc(v)+'"'+(String(v)===String(cur)?" selected":"")+">"+esc(l)+"</option>"}).join("")}
+function recvImpItems(ctx){const parts=ctx.split(":"),d=db();
+ const o=parts[1]==="o"?d.orders.find(x=>String(x.id)===parts[2]):d.transfers.find(x=>String(x.id)===parts[2]);
+ if(!o)return itemsForOrderType("warehouse");
+ if(parts[1]==="t")return itemsForOrderType("warehouse");
+ const t=orderTypeOf(o);
+ return t==="sage"?itemsForOrderType("sage"):itemsForOrderType("warehouse")}
 function impPreviewHtml(ctx){const st=impState(ctx);if(!st.rows.length)return "";
  const c=impCfg(ctx);
  let body="";
  if(ctx.startsWith("order-")||ctx==="transfer"||ctx==="warehouse-purchase"||ctx==="jard"||ctx.startsWith("recv:")){
   const impItems=ctx==="order-sage"?itemsForOrderType("sage")
-   :(ctx==="order-warehouse"||ctx==="transfer"||ctx==="warehouse-purchase")?itemsForOrderType("warehouse"):ITEMS;
+   :(ctx==="order-warehouse"||ctx==="transfer"||ctx==="warehouse-purchase")?itemsForOrderType("warehouse")
+   :ctx.startsWith("recv:")?recvImpItems(ctx):ITEMS;
   const impWrong=r=>!!r.name&&!impItems.some(x=>x.name===r.name);
   body=st.rows.map((r,i)=>'<div class="importrow'+(r.name&&!impWrong(r)?"":" unknown")+'"><div class="importraw">'+esc(r.raw)+
    (!r.name?' · <b>ma t3arraf, ekhtar:</b>':impWrong(r)?' · <b>mesh bi hal order:</b>':"")+'</div><div><label>Item</label><select onchange="impSet(\''+ctx+'\','+i+',\'name\',this.value)">'+
@@ -1623,7 +1638,8 @@ function impBad(ctx,rows){
  if(ctx==="order-sage")return rows.filter(r=>!r.name||!(r.q>0)||!isSageItem(r.name));
  if(ctx==="order-warehouse"||ctx==="transfer"||ctx==="warehouse-purchase")
   return rows.filter(r=>!r.name||!(r.q>0)||isSageItem(r.name));
- if(ctx.startsWith("recv:"))return rows.filter(r=>!r.name||!(r.q>0));
+ if(ctx.startsWith("recv:")){const allowed=recvImpItems(ctx);
+  return rows.filter(r=>!r.name||!(r.q>0)||!allowed.some(x=>x.name===r.name))}
  if(ctx==="schedule")return rows.filter(r=>!r.who||!r.date||!r.start||!r.end||!BRANCHES.includes(r.branch));
  if(ctx==="maint")return rows.filter(r=>!r.equipment||!r.issue);
  if(ctx==="checklist")return rows.filter(r=>r.idx===""||r.idx==null);
@@ -2353,8 +2369,8 @@ function renderDashboard(){
  const sageSub=submitted.filter(o=>orderTypeOf(o)==="sage");
  const whSub=submitted.filter(o=>orderTypeOf(o)==="warehouse");
  const purSub=submitted.filter(o=>orderTypeOf(o)==="warehouse-purchase");
- const sageLines=sageSub.flatMap(o=>o.items.map(i=>o.branch+": "+i.q+" x "+i.name));
- const whLines=whSub.flatMap(o=>o.items.map(i=>o.branch+": "+i.q+" x "+i.name));
+ const sageLines=sageSub.flatMap(o=>o.items.filter(i=>isSageItem(i.name)).map(i=>o.branch+": "+i.q+" x "+i.name));
+ const whLines=whSub.flatMap(o=>o.items.filter(i=>!isSageItem(i.name)).map(i=>o.branch+": "+i.q+" x "+i.name));
  const whOwed=BRANCHES.map(b=>{
   const os=d.orders.filter(o=>orderTypeOf(o)==="warehouse"&&o.branch===b&&o.status!=="draft"&&paymentOf(o)==="unpaid");
   const ts=d.transfers.filter(t=>t.from===WAREHOUSE&&t.to===b&&paymentOf(t)==="unpaid");
