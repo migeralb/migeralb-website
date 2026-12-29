@@ -369,6 +369,26 @@ const ALIASES={"classic tiramisu":"Tiramisu Original","tiramisu":"Tiramisu Origi
 "handle bag":"Handle Bags","carry cup":"Carry Cups","sleeve":"Sleeves","gemz":"Gemz","sfc":"SFC"};
 
 const BRANCHES=["Kaslik","Dekwaneh","Jounieh"];
+/* Two order flows, never mixed: SAGE & SAVVY daily direct to branch, and
+   Warehouse (physically Kaslik, separate cost center) for all other items.
+   Catalog supplier SAGE & SAVVY decides the Sage list (15 items). */
+const WAREHOUSE="Warehouse";
+function uid(){return Date.now()*1000+Math.floor(Math.random()*1000)}
+function isSageItem(name){const i=ITEMS.find(x=>x.name===name);return !!i&&i.supplier===SAGE}
+function itemOrderType(name){return isSageItem(name)?"sage":"warehouse"}
+function orderTypeOf(o){if(!o)return"warehouse";if(o.orderType)return o.orderType;
+ if(o.destination===WAREHOUSE)return"warehouse-purchase";
+ const it=o.items||[];if(it.length&&it.every(x=>isSageItem(x.name)))return"sage";
+ if(it.some(x=>isSageItem(x.name)))return"mixed-old";return"warehouse"}
+function orderTypeLabel(t){return t==="sage"?"SAGE & SAVVY":t==="warehouse"?"Warehouse":
+ t==="warehouse-purchase"?"Warehouse purchase":"Order (old)"}
+function orderSourceOf(o){const t=orderTypeOf(o);
+ return o.sourceCostCenter||(t==="sage"?SAGE:t==="warehouse"?WAREHOUSE:t==="warehouse-purchase"?"Supplier":(o.supplier||""))}
+function orderDestOf(o){return o.destination||o.branch||""}
+function itemsForOrderType(t){return ITEMS.filter(i=>t==="sage"?i.supplier===SAGE:i.supplier!==SAGE)}
+function catsForOrderType(t){return["",...new Set(itemsForOrderType(t).map(i=>i.cat))]}
+function orderPayable(o){const t=orderTypeOf(o);return t==="warehouse"||t==="warehouse-purchase"}
+function orderTotals(o){return transferTotals(o)}
 const CHECKS={
  opening:[["El machine jehze w naddafe","Espresso machine, grinder, steam"],
  ["El halib w el dates","Check expiry, FIFO, el adim la oddam"],
@@ -396,21 +416,42 @@ function clockDecision(cfg,pos){
 function inventoryValidate(counts,items){
  const uncounted=items.filter(i=>counts[i.name]===undefined||counts[i.name]===""||counts[i.name]===null).map(i=>i.name);
  return{ok:uncounted.length===0,counted:items.length-uncounted.length,total:items.length,uncounted:uncounted}}
-function buildOrderPayload(o){return{action:"order",branch:o.branch,date:o.date,by:o.who,ref:o.no,
- items:o.items.map(i=>({item:i.name,category:i.cat,supplier:i.supplier,qty:i.q,
+function buildOrderPayload(o){const t=orderTypeOf(o),tot=orderTotals(o);
+ return{action:"order",branch:o.branch,date:o.date,by:o.who,ref:o.no,
+ orderType:t,supplier:t==="sage"?SAGE:t==="warehouse"?WAREHOUSE:(o.supplier||"Supplier"),
+ sourceCostCenter:orderSourceOf(o),destination:orderDestOf(o),
+ paymentStatus:orderPayable(o)?paymentOf(o):"",totalLbp:tot.lbp,totalUsd:tot.usd,
+ items:o.items.map(i=>({item:i.name,category:i.cat,
+  supplier:t==="sage"?SAGE:t==="warehouse"?WAREHOUSE:(i.supplier===SAGE?SAGE:"Supplier"),qty:i.q,
   unitLbp:costOf(i.name).lbp,unitUsd:costOf(i.name).usd}))}}
+function buildOrderPaymentPayload(o){const tot=orderTotals(o);
+ return{action:"orderPayment",branch:o.branch,date:today(),by:who(),ref:o.no,
+ orderType:orderTypeOf(o),sourceCostCenter:orderSourceOf(o),destination:orderDestOf(o),
+ paymentStatus:paymentOf(o),paidBy:o.paidBy||"",paidAt:o.paidAt||"",
+ totalLbp:tot.lbp,totalUsd:tot.usd}}
 function buildReceivingPayload(o,by,date){const base={action:"receiving",branch:o.branch||o.to,date:date,by:by,
  ref:"RCV-"+o.no,orderRef:o.no,items:o.items.map(x=>({item:x.name,received:x.received,
   unitLbp:priceOf(x).lbp,unitUsd:priceOf(x).usd}))};
  if(o.from&&o.to){const tot=transferTotals(Object.assign({},o,{status:"received"}));
-  base.from=o.from;base.to=o.to;base.paymentStatus=paymentOf(o);base.totalLbp=tot.lbp;base.totalUsd=tot.usd}
+  base.from=o.from;base.to=o.to;base.orderType="warehouse-dispatch";
+  base.sourceCostCenter=o.from;base.destination=o.to;
+  base.paymentStatus=paymentOf(o);base.totalLbp=tot.lbp;base.totalUsd=tot.usd}
+ else{const tot=orderTotals(Object.assign({},o,{status:"received"}));
+  base.orderType=orderTypeOf(o);base.sourceCostCenter=orderSourceOf(o);
+  base.destination=orderDestOf(o);
+  base.paymentStatus=orderPayable(o)?paymentOf(o):"";base.totalLbp=tot.lbp;base.totalUsd=tot.usd}
  return base}
-function buildTransferPayload(t){const tot=transferTotals(t);return{action:"transfer",branch:t.from||"Kaslik",from:t.from||"Kaslik",to:t.to,date:t.date,
+function buildTransferPayload(t){const tot=transferTotals(t);
+ return{action:"transfer",branch:(t.from===WAREHOUSE?t.to:(t.from||"Kaslik")),
+ from:t.from||WAREHOUSE,to:t.to,date:t.date,orderType:"warehouse-dispatch",
+ sourceCostCenter:t.from||WAREHOUSE,destination:t.to,
  by:t.who,ref:t.no,paymentStatus:paymentOf(t),totalLbp:tot.lbp,totalUsd:tot.usd,
  items:t.items.map(i=>({item:i.name,qty:i.q,unitLbp:priceOf(i).lbp,unitUsd:priceOf(i).usd,
   lineLbp:lineTotals(i).lbp,lineUsd:lineTotals(i).usd}))}}
 function buildTransferPaymentPayload(t){const tot=transferTotals(t);return{action:"transferPayment",
- branch:t.from||"Kaslik",from:t.from||"Kaslik",to:t.to,date:today(),by:who(),ref:t.no,
+ branch:(t.from===WAREHOUSE?t.to:(t.from||"Kaslik")),from:t.from||WAREHOUSE,to:t.to,
+ orderType:"warehouse-dispatch",sourceCostCenter:t.from||WAREHOUSE,destination:t.to,
+ date:today(),by:who(),ref:t.no,
  paymentStatus:paymentOf(t),paidBy:t.paidBy||"",paidAt:t.paidAt||"",totalLbp:tot.lbp,totalUsd:tot.usd}}
 function buildChecklistPayload(branch,date,type,by,tasks,note){return{action:"checklist",branch:branch,date:date,
  type:type,by:by,ref:"CK-"+branch+"-"+date+"-"+type,tasks:tasks.map(t=>({task:t.task,done:!!t.done,note:note||""}))}}
@@ -457,8 +498,8 @@ if(session&&session.v!==2){session=null;try{sessionStorage.removeItem("mo_sessio
 if(session&&!STAGING&&["9001","9002","9003","1111","2222","3333"].includes(String(session.code||""))){session=null;try{sessionStorage.removeItem("mo_session")}catch(e){}}
 if(session&&["elie","elias","george","michel"].includes(String(session.name||"").trim().toLowerCase())){session.branch="All";session.role="admin"}
 let role=session?session.role:"staff";
-let view="home",orderTab="new",invType="weekly",invCat="",maintTab="open",checkType="opening",homeArrange=false;
-let cat="",tCat="",tSearchVal="",tTo="Dekwaneh",qty={},tQty={},waste=[],wasteCat="Food",noWaste=false;
+let view="home",orderTab="sage",orderType="sage",histFilter="all",invType="weekly",invCat="",maintTab="open",checkType="opening",homeArrange=false;
+let cat="",tCat="",tSearchVal="",tTo="Dekwaneh",qty={},tQty={},wQty={},wCat="",wSearchVal="",waste=[],wasteCat="Food",noWaste=false;
 let tImportText="",tImportRows=[],tOcrStatus="",tOcrThumb="",tOcrBusy=false;
 let clockPos=null,clockMock=null,clockLocStatus="idle",clockLocMsg="",clockAccuracy=null,clockManual=false,schedDate=null,editSchedId=null,detailOrderId=null,detailMaintId=null,maintDraft=null,dashRemote=null,dashError="";
 
@@ -483,7 +524,8 @@ function moneyLL(v){return Math.round(v||0).toLocaleString("en-US")+" L.L."}
 function moneyUSD(v){return (Math.round((v||0)*100)/100).toLocaleString("en-US",{minimumFractionDigits:2,maximumFractionDigits:2})+" USD"}
 function costText(name){const c=costOf(name),a=[];if(c.lbp)a.push(moneyLL(c.lbp));if(c.usd)a.push(moneyUSD(c.usd));
  return a.length?a.join(" / "):"price ma fi, confirm ma3 George"}
-function lines(store){return ITEMS.filter(i=>store[i.name]>0).map(i=>({name:i.name,cat:i.cat,supplier:i.supplier,
+function lines(store){return ITEMS.filter(i=>store[i.name]>0).map(i=>({name:i.name,cat:i.cat,
+ supplier:i.supplier===SAGE?SAGE:WAREHOUSE,
  unit:i.unit||"",q:store[i.name],received:null,unitLbp:costOf(i.name).lbp,unitUsd:costOf(i.name).usd}))}
 function totalsOf(items){let lbp=0,usd=0,missing=[];
  for(const x of items){const c=costOf(x.name);if(c.lbp)lbp+=x.q*c.lbp;else usd+=x.q*c.usd;
@@ -508,21 +550,29 @@ function transferTotalText(t){const tot=transferTotals(t);
  return moneyPair(tot.lbp,tot.usd)+(tot.missing.length?" (bala price: "+tot.missing.join(", ")+")":"")}
 function paymentOf(t){return t&&t.paymentStatus==="paid"?"paid":"unpaid"}
 function paymentPill(t){return paymentOf(t)==="paid"?'<span class="pill green">Paid</span>':'<span class="pill red">Unpaid</span>'}
-function paymentLineText(t){return"Payment: "+paymentOf(t).toUpperCase()+"\n"+t.to+" btidfa3 la "+t.from+": "+transferTotalText(t)+
+function paymentLineText(t){const from=t.from||orderSourceOf(t),to=t.to||orderDestOf(t);
+ return"Payment: "+paymentOf(t).toUpperCase()+"\n"+to+" btidfa3 la "+from+": "+transferTotalText(t)+
  (paymentOf(t)==="paid"&&t.paidBy?"\nPaid marked by "+t.paidBy+(t.paidAt?" · "+t.paidAt:""):"")}
 function transferLineText(x,qty){const q=qty==null?x.q:qty;
  return q+" x "+x.name+" @ "+unitPriceText(x)+" = "+lineTotalText(x,q)}
+function markOrderPaid(id,paid){if(!isAdmin()){alert("Admin bass (Elie / George / Michel) bya3mel paid / unpaid.");return}
+ const d=db(),o=d.orders.find(x=>x.id===id);if(!o)return;
+ o.paymentStatus=paid?"paid":"unpaid";o.paidBy=paid?who():"";o.paidAt=paid?today()+" "+nowTime():"";
+ saveDb(d);toast(o.no+" "+o.paymentStatus.toUpperCase()+" · "+orderDestOf(o)+" la "+orderSourceOf(o)+" "+transferTotalText(o));
+ sync(buildOrderPaymentPayload(o));renderAll()}
 function markTransferPaid(id,paid){if(!isAdmin()){alert("Admin bass (Elie / George / Michel) bya3mel paid / unpaid.");return}
  const d=db(),t=d.transfers.find(x=>x.id===id);if(!t)return;
  t.paymentStatus=paid?"paid":"unpaid";t.paidBy=paid?who():"";t.paidAt=paid?today()+" "+nowTime():"";
  saveDb(d);toast(t.no+" "+t.paymentStatus.toUpperCase()+" · "+t.to+" la "+t.from+" "+transferTotalText(t));
  sync(buildTransferPaymentPayload(t));renderAll()}
-function paymentCardHtml(t){return '<div class="card"><h2>Payment · '+esc(t.to)+' btidfa3 la '+esc(t.from)+'</h2>'+
+function paymentCardHtml(t,isT){const from=t.from||orderSourceOf(t),to=t.to||orderDestOf(t);
+ const fn=isT?"markTransferPaid":"markOrderPaid";
+ return '<div class="card"><h2>Payment · '+esc(to)+' btidfa3 la '+esc(from)+'</h2>'+
  '<p><b>'+esc(transferTotalText(t))+'</b> '+paymentPill(t)+'</p>'+
  (paymentOf(t)==="paid"&&t.paidBy?'<p class="small">Paid marked by '+esc(t.paidBy)+(t.paidAt?" · "+esc(t.paidAt):"")+'</p>':"")+
  (isAdmin()?(paymentOf(t)==="paid"
-   ?'<button class="btn ghost" onclick="markTransferPaid('+t.id+',0)">Mark unpaid</button>'
-   :'<button class="btn green" onclick="markTransferPaid('+t.id+',1)">Mark paid</button>')
+   ?'<button class="btn ghost" onclick="'+fn+'('+t.id+',0)">Mark unpaid</button>'
+   :'<button class="btn green" onclick="'+fn+'('+t.id+',1)">Mark paid</button>')
   :"")+"</div>"}
 function supplierGroups(items){const g={};items.forEach(i=>{const s=i.supplier||"Supplier: confirm ma3 George";
  (g[s]=g[s]||[]).push(i)});return g}
@@ -563,7 +613,7 @@ const DEMO_STAFF=[
  {name:"Karim TEST",branch:"Dekwaneh",role:"staff",code:"2222",active:true,demo:true},
  {name:"Maya TEST",branch:"Jounieh",role:"staff",code:"3333",active:true,demo:true}];
 function staffList(){let x=null;try{x=JSON.parse(localStorage.getItem("mo_staff_staging")||"null")}catch(e){}
- if(!Array.isArray(x))return DEMO_STAFF.slice();
+ if(!Array.isArray(x))return STAGING?DEMO_STAFF.slice():[];
  x=x.map(u=>["elie","elias","george","michel"].includes(String(u.name||"").trim().toLowerCase())?Object.assign({},u,{branch:"All",role:"admin"}):u);
  if(STAGING)DEMO_STAFF.filter(d=>d.role==="admin").forEach(d=>{if(!x.some(u=>String(u.name).toLowerCase()===d.name.toLowerCase()))x.push(Object.assign({},d))});
  return x}
@@ -574,7 +624,7 @@ function setSession(u,code){const adm=["elie","elias","george","michel"].include
  if(session.role!=="admin"&&BRANCHES.includes(u.branch)){branch=u.branch;localStorage.setItem("mo_branch",branch)}
  localStorage.removeItem("mo_who");localStorage.removeItem("mo_code");localStorage.removeItem("mo_role")}
 function clearCodeFields(){["loginCode","st_code","corr_adminCode","cardCode"].forEach(id=>{const el=$(id);if(el){el.value="";el.type="password";const b=el.parentElement&&el.parentElement.querySelector(".eye");if(b){b.classList.remove("on");b.setAttribute("aria-label","Show code");b.setAttribute("aria-pressed","false");b.innerHTML="&#128065;"}}});const m=$("loginMsg");if(m)m.textContent=""}
-function logout(){session=null;role="staff";sessionStorage.removeItem("mo_session");["mo_who","mo_code","mo_role","mo_profile","mo_user"].forEach(k=>localStorage.removeItem(k));clearCodeFields();show("login");clearCodeFields()}
+function logout(){shownStaffCodes.clear();session=null;role="staff";sessionStorage.removeItem("mo_session");["mo_who","mo_code","mo_role","mo_profile","mo_user"].forEach(k=>localStorage.removeItem(k));clearCodeFields();show("login");clearCodeFields()}
 function renderLogin(){clearCodeFields();$("demoCodes").innerHTML=STAGING?
  '<h2>Staging demo codes · TEST ONLY</h2><p class="small">Admin: Elie 9001 · George 9002 · Michel 9003<br>'+
  'Staff: Sara TEST Kaslik 1111 · Karim TEST Dekwaneh 2222 · Maya TEST Jounieh 3333<br>'+
@@ -590,7 +640,14 @@ function doLogin(){const code=($("loginCode").value||"").trim();
   if(!r.ok){$("loginMsg").textContent=r.error||"Code ghalat.";return}
   setSession(r.user,code);clearCodeFields();toast(r.user.name+" · "+r.user.branch+" · "+r.user.role);show("home")})
  .catch(()=>{$("loginMsg").textContent="Ma fi internet / backend ma wsoul. Jarreb marra tene."})}
-let staffEditId=null,staffBranchTab=null,staffDraft=null;
+let staffEditId=null,staffBranchTab=null,staffDraft=null,staffRefreshAt=0;
+const shownStaffCodes=new Set();
+function canSeeStaffCodes(){return isAdmin()&&
+ ["elie","elias","george","michel"].includes(String(who()||"").trim().toLowerCase())}
+function toggleStaffCode(code){if(!canSeeStaffCodes())return;
+ shownStaffCodes.has(String(code))?shownStaffCodes.delete(String(code)):shownStaffCodes.add(String(code));
+ renderProfile()}
+function copyStaffCode(code){if(!canSeeStaffCodes())return;copyAny(String(code),"Staff code")}
 function staffTab(){return staffBranchTab||branch}
 function captureStaffDraft(){const n=$("st_name");if(!n)return;
  staffDraft={name:n.value,code:$("st_code")?$("st_code").value:"",role:$("st_role")?$("st_role").value:"staff",
@@ -606,17 +663,24 @@ function setStaffBranchTab(b){captureStaffDraft();staffBranchTab=b;
 function staffBranchChanged(b){captureStaffDraft();staffBranchTab=b;
  if(BRANCHES.includes(b)){branch=b;localStorage.setItem("mo_branch",b)}
  renderProfile();restoreStaffDraft()}
-function staffMgmtHtml(){if(!isAdmin())return "";
+function staffMgmtHtml(){if(!canSeeStaffCodes())return "";
+ if(!STAGING&&Date.now()-staffRefreshAt>15000)refreshStaffFromBackend();
  const list=staffList(),tab=staffTab();
  const shown=tab==="All"?BRANCHES.concat(["All"]):[tab];
  const rows=shown.map(b=>{
   const g=list.filter(x=>x.branch===b);
-  return '<h2>'+b+'</h2>'+(g.length?g.map(x=>'<div class="item"><div class="nm"><b>'+esc(x.name)+
-   '</b><span>'+esc(x.role)+(x.demo?" · DEMO TEST":"")+(x.active?"":" · INACTIVE")+
-   '</span></div><button class="btn ghost" style="width:auto;padding:6px 10px" onclick="editStaff(\''+esc(x.code)+'\')">Edit</button></div>').join("")
+  return '<h2>'+b+'</h2>'+(g.length?g.map(x=>{
+   const shown=shownStaffCodes.has(String(x.code));
+   return '<div class="item"><div class="nm"><b>'+esc(x.name)+
+   '</b><span>'+esc(x.branch)+" · "+esc(x.role)+(x.demo?" · DEMO TEST":"")+(x.active?"":" · INACTIVE")+
+   '</span><span>&#128274; Code: <b>'+(shown?esc(x.code):"••••")+'</b></span></div>'+
+   '<button class="btn ghost" style="width:auto;padding:6px 10px" aria-label="'+(shown?"Hide code":"Show code")+
+   '" onclick="toggleStaffCode(\''+esc(x.code)+'\')">'+(shown?"&#128584;":"&#128065;")+"</button>"+
+   '<button class="btn ghost" style="width:auto;padding:6px 10px" onclick="copyStaffCode(\''+esc(x.code)+'\')">Copy</button>'+
+   '<button class="btn ghost" style="width:auto;padding:6px 10px" onclick="editStaff(\''+esc(x.code)+'\')">Edit</button></div>'}).join("")
    :'<p class="small">Ma fi staff hon ba3d.</p>')}).join("");
  const e=staffEditId?list.find(x=>String(x.code)===String(staffEditId)):null;
- const formBranch=e?e.branch:(tab==="All"?"All":tab);
+ const formBranch=e?e.branch:(tab==="All"?branch:tab);
  const tabs='<div class="seg" id="staffBranchSeg">'+BRANCHES.concat(["All"]).map(b=>
   '<button class="'+(b===tab?"on":"")+'" onclick="setStaffBranchTab(\''+b+'\')">'+b+'</button>').join("")+'</div>';
  return '<div class="card"><h2>Staff w codes</h2>'+tabs+
@@ -634,7 +698,7 @@ function saveStaff(){const name=$("st_name").value.trim(),br=$("st_branch").valu
  code=$("st_code").value.trim(),active=$("st_active").checked;
  if(!name){alert("7ot esm el staff.");return}
  if(ro==="admin"&&!["Elie","George","Michel"].includes(name)){alert("Admin bass Elie / George / Michel.");return}
- if(ro==="admin"&&br!=="All"){alert("Admin branch = All.");return}
+ if(ro==="admin")br="All";
  if(ro==="staff"&&br==="All"){alert("Staff lazim branch wa7ad.");return}
  let list=staffList();const old=staffEditId?list.find(x=>String(x.code)===String(staffEditId)):null;
  const finalCode=code||(old?old.code:"");
@@ -642,22 +706,34 @@ function saveStaff(){const name=$("st_name").value.trim(),br=$("st_branch").valu
  if(list.some(x=>String(x.code)===finalCode&&x!==old)){alert("Hal code mesta3mal, ekhtar code tene.");return}
  const rec={name:name,branch:br,role:ro,code:finalCode,active:active,demo:STAGING};
  if(STAGING){if(old)list[list.indexOf(old)]=rec;else list.push(rec);saveStaffList(list);
-  staffEditId=null;staffDraft=null;toast("Staff saved (staging)");renderProfile();return}
+  staffEditId=null;staffDraft=null;staffBranchTab=br;
+  toast(name+" saved · "+br);renderProfile();return}
  postPayload({action:"staffSave",code:staffCode(),adminCode:staffCode(),by:who(),
   oldCode:old?old.code:"",staff:rec}).then(r=>{
   if(!r.ok){alert(r.error||"Ma n7afaz");return}
-  staffEditId=null;staffDraft=null;toast("Staff saved 3al sheet");refreshStaffFromBackend()})
+  staffEditId=null;staffDraft=null;staffBranchTab=br;
+  if(Array.isArray(r.staff)&&r.staff.length)saveStaffList(r.staff);
+  else{const l2=staffList().filter(x=>String(x.code)!==String(old?old.code:finalCode));
+   l2.push(rec);saveStaffList(l2)}
+  toast(name+" saved · "+br);renderProfile();
+  refreshStaffFromBackend(true)})
  .catch(()=>alert("Ma fi internet, ma n7afaz."))}
 function deleteStaff(){if(!confirm("Temsa7 hal staff?"))return;
  if(STAGING){saveStaffList(staffList().filter(x=>String(x.code)!==String(staffEditId)));
   staffEditId=null;toast("Staff deleted (staging)");renderProfile();return}
  postPayload({action:"staffDelete",code:staffCode(),adminCode:staffCode(),by:who(),oldCode:staffEditId})
  .then(r=>{if(!r.ok){alert(r.error||"Ma nmasa7");return}
-  staffEditId=null;toast("Staff deleted");refreshStaffFromBackend()})
+  staffEditId=null;
+  if(Array.isArray(r.staff))saveStaffList(r.staff);
+  toast("Staff deleted");renderProfile();refreshStaffFromBackend(true)})
  .catch(()=>alert("Ma fi internet, ma nmasa7."))}
-function refreshStaffFromBackend(){if(STAGING||!isAdmin())return;
+function refreshStaffFromBackend(force){
+ if(STAGING||!canSeeStaffCodes())return;
+ if(!force&&Date.now()-staffRefreshAt<15000)return;
+ staffRefreshAt=Date.now();
  postPayload({action:"staffList",code:staffCode(),adminCode:staffCode(),by:who()}).then(r=>{
-  if(r.ok&&Array.isArray(r.staff)){saveStaffList(r.staff);renderProfile()}}).catch(()=>{})}
+  if(r.ok&&Array.isArray(r.staff)){saveStaffList(r.staff);
+   if(view==="profile")renderProfile()}}).catch(()=>{})}
 
 /* ---- navigation ---- */
 const NAVMAP={home:"home",dashboard:"home",orders:"orders",orderdetail:"orders",scan:"scan",inventory:"inventory",profile:"profile"};
@@ -689,7 +765,7 @@ function renderBadges(){const r=receivingWaiting(),b=$("navOrdersBadge");
 const HOME_CATS=[
  {v:"dashboard",icon:"&#9636;",title:"Dashboard",small:"Attendance · all branches",admin:true,badge:()=>dashInNowCount()},
  {v:"scan",icon:"&#9733;",title:"Loyalty Scan",small:"Stamp customer card",cls:"scan",badge:()=>0},
- {v:"orders",icon:"&#128203;",title:"Orders &amp; Receiving",small:"Draft · submitted · receiving",badge:()=>receivingWaiting()},
+ {v:"orders",icon:"&#128203;",title:"Orders &amp; Receiving",small:"SAGE & SAVVY · Warehouse · receiving",badge:()=>receivingWaiting()},
  {v:"clock",icon:"&#128339;",title:"Clock",small:"Clock in / out bel branch",badge:()=>0},
  {v:"checklists",icon:"&#10003;",title:"Checklists",small:"Opening / closing",badge:()=>0},
  {v:"closing",icon:"&#9790;",title:"Closing",small:"Sales · drawer · wastage",badge:()=>0},
@@ -740,7 +816,8 @@ function renderSearch(){$("searchMeta").textContent=(who()?who()+" · ":"")+(isA
   (q?(items.length?'<div class="card"><h2>Items</h2>'+items.map(i=>'<div class="item"><div class="nm"><b>'+esc(i.name)+"</b><span>"+esc(i.cat)+"</span></div>"+
    '<button class="btn ghost" style="width:auto;min-height:42px;padding:8px 14px;margin:0" onclick="orderItem(\''+esc(i.name).replace(/'/g,"\\'")+'\')">Order</button></div>').join("")+"</div>"
    :'<div class="card empty"><div class="big">&#8981;</div><b>Ma fi natije</b>Jarreb esm tene.</div>'):"")}
-function orderItem(name){orderTab="new";show("orders");const s=$("orderSearch");if(s){s.value=name;renderOrderItems()}}
+function orderItem(name){saveOrderDraft(false);orderType=itemOrderType(name);orderTab=orderType;
+ cat="";loadOrderDraft();show("orders");const s=$("orderSearch");if(s){s.value=name;renderOrderItems()}}
 
 /* ---- reminders / notifications ---- */
 const REMINDERS=[
@@ -753,7 +830,7 @@ function remTimes(){try{return Object.assign({},Object.fromEntries(REMINDERS.map
 function setRemTime(id,v){const t=remTimes();t[id]=v;localStorage.setItem("mo_reminders",JSON.stringify(t));renderAll()}
 function remDone(id){const d=db(),t=today();
  if(id==="opening"||id==="closingck")return d.checks.some(c=>c.branch===branch&&c.date===t&&c.type===(id==="opening"?"opening":"closing"));
- if(id==="order")return d.orders.some(o=>o.branch===branch&&o.date===t&&o.status!=="draft");
+ if(id==="order")return d.orders.some(o=>o.branch===branch&&o.date===t&&o.status!=="draft"&&orderTypeOf(o)==="sage");
  if(id==="closing")return d.closings.some(c=>c.branch===branch&&c.date===t&&c.status==="submitted");
  return false}
 function remDue(r){return nowTime()>=remTimes()[r.id]&&!remDone(r.id)}
@@ -791,32 +868,65 @@ function matchItem(raw){const n=norm(raw),m={};
   const score=itoks.filter(w=>toks.has(w)).length/Math.max(itoks.length,toks.size);
   if(score>bs){bs=score;best=it.name}}
  return bs>=0.6?best:null}
-function draftOf(d,b){return d.orders.find(o=>o.branch===b&&o.status==="draft")}
-function loadOrderDraft(){const o=draftOf(db(),branch);qty={};if(o)for(const x of o.items)qty[x.name]=x.q}
-function saveOrderDraft(tell){const items=lines(qty),d=db();let o=draftOf(d,branch);
+function draftOf(d,b,type){return d.orders.find(o=>o.branch===b&&o.status==="draft"&&orderTypeOf(o)===(type||orderType))}
+function migrateOldDrafts(){const d=db();let changed=false;
+ d.orders.filter(o=>o.status==="draft"&&!o.orderType).slice().forEach(o=>{
+  const sage=o.items.filter(x=>isSageItem(x.name)),wh=o.items.filter(x=>!isSageItem(x.name));
+  if(sage.length&&wh.length){changed=true;
+   o.orderType="sage";o.supplier=SAGE;o.sourceCostCenter=SAGE;o.destination=o.branch;o.items=sage;
+   d.orders.push({id:uid(),no:"WH-ORD-"+String(uid()).slice(-7),branch:o.branch,
+    status:"draft",created:o.created||today(),date:o.date,who:o.who,orderType:"warehouse",
+    supplier:WAREHOUSE,sourceCostCenter:WAREHOUSE,destination:o.branch,
+    paymentStatus:"unpaid",items:wh})}
+  else{const t=sage.length?"sage":"warehouse";changed=true;o.orderType=t;
+   o.supplier=t==="sage"?SAGE:WAREHOUSE;o.sourceCostCenter=o.supplier;o.destination=o.branch;
+   if(t==="warehouse")o.paymentStatus=o.paymentStatus||"unpaid"}});
+ if(changed)saveDb(d)}
+function loadOrderDraft(){migrateOldDrafts();const o=draftOf(db(),branch,orderType);
+ qty={};if(o)for(const x of o.items)if(itemOrderType(x.name)===orderType)qty[x.name]=x.q}
+function switchOrderType(t){if(t===orderType){orderTab=t;renderAll();return}
+ saveOrderDraft(false);orderType=t;orderTab=t;cat="";loadOrderDraft();renderAll()}
+function saveOrderDraft(tell){
+ const items=lines(qty).filter(x=>itemOrderType(x.name)===orderType),d=db();
+ let o=draftOf(d,branch,orderType);
  if(!items.length){if(o){d.orders=d.orders.filter(x=>x!==o);saveDb(d)}if(tell)alert("7ot quantity awwal.");return null}
- if(!o){o={id:Date.now(),no:"ORD-"+(1001+d.orders.length),branch:branch,status:"draft",created:today()};d.orders.push(o)}
+ if(!o){o={id:uid(),no:(orderType==="sage"?"SAGE-":"WH-ORD-")+String(uid()).slice(-7),
+  branch:branch,status:"draft",created:today()};d.orders.push(o)}
+ o.orderType=orderType;o.supplier=orderType==="sage"?SAGE:WAREHOUSE;
+ o.sourceCostCenter=o.supplier;o.destination=branch;
+ o.paymentStatus=orderType==="warehouse"?(o.paymentStatus||"unpaid"):"";
  o.items=items;o.date=($("odate")&&$("odate").value)||o.date||today();o.who=who();saveDb(d);
  if(tell)toast("Draft saved, byedal hon");return o}
 function deleteOrderDraft(){if(!confirm("Temsa7 el draft?"))return;qty={};
- const d=db();d.orders=d.orders.filter(o=>!(o.branch===branch&&o.status==="draft"));saveDb(d);renderAll();toast("Draft nmasa7")}
+ const d=db();d.orders=d.orders.filter(o=>!(o.branch===branch&&o.status==="draft"&&orderTypeOf(o)===orderType));
+ saveDb(d);renderAll();toast("Draft nmasa7")}
 function submitOrder(){const o=saveOrderDraft(false);if(!o){alert("7ot quantity awwal.");return}
- const d=db(),x=d.orders.find(y=>y.id===o.id);x.status="submitted";x.submittedAt=today();x.submittedTime=nowTime();saveDb(d);
- qty={};toast("Submitted bel system");sync(buildOrderPayload(x));orderTab="history";renderAll()}
-function orderTextOf(o){const g=supplierGroups(o.items);
- return"Meetup order "+o.no+"\nBranch: "+o.branch+"\nDate: "+(o.date||today())+"\nOrdered by: "+(o.who||"")+"\n\n"+
- Object.keys(g).map(s=>s+":\n"+g[s].map(x=>x.q+(x.unit?" "+x.unit:"")+" x "+x.name).join("\n")).join("\n\n")+
- "\n\nTotal: "+o.items.length+" items, "+o.items.reduce((s,x)=>s+x.q,0)+" quantity"}
+ const d=db(),x=d.orders.find(y=>y.id===o.id);
+ if(x.items.some(i=>itemOrderType(i.name)!==orderTypeOf(x))){alert("El order ma byekhtelit. SAGE & SAVVY la7al, Warehouse la7al.");return}
+ x.status="submitted";x.submittedAt=today();x.submittedTime=nowTime();
+ if(orderTypeOf(x)==="warehouse")x.paymentStatus=x.paymentStatus||"unpaid";
+ saveDb(d);qty={};toast(orderTypeLabel(orderTypeOf(x))+" submitted bel system");
+ sync(buildOrderPayload(x));orderTab="history";renderAll()}
+function orderTextOf(o){const t=orderTypeOf(o);
+ return orderTypeLabel(t)+" order "+o.no+"\nFrom: "+orderSourceOf(o)+
+ "\nLa: "+orderDestOf(o)+"\nDate: "+(o.date||today())+"\nOrdered by: "+(o.who||"")+"\n\n"+
+ o.items.map(x=>x.q+(x.unit?" "+x.unit:"")+" x "+x.name+
+  (isAdmin()?" @ "+costText(x.name):"")).join("\n")+
+ "\n\nTotal: "+o.items.length+" items, "+o.items.reduce((s,x)=>s+x.q,0)+" quantity"+
+ (isAdmin()?"\n"+totalsText(o.items):"")+
+ (orderPayable(o)?"\n"+paymentLineText(o):"")}
 function transferTextOf(t){return"Transfer "+t.no+"\n"+t.from+" la "+t.to+"\nDate: "+t.date+"\nBy: "+(t.who||"")+"\n\n"+
  t.items.map(x=>transferLineText(x)).join("\n")+"\n\nGrand total: "+transferTotalText(t)+"\n"+paymentLineText(t)}
 function receivingTextOf(o){const far2=o.items.filter(x=>x.received!=null&&x.received!==x.q);
  const isT=!!(o.from&&o.to);
- const head=isT?"Receiving transfer "+o.no+"\n"+o.from+" la "+o.to:"Receiving "+o.no+"\nBranch: "+o.branch;
- const lines=isT?o.items.map(x=>(x.received==null?"-":x.received)+" / "+x.q+" x "+x.name+" @ "+unitPriceText(x)+" = "+lineTotalText(x,payableQty(o,x))).join("\n")
+ const head=isT?"Receiving Warehouse dispatch "+o.no+"\n"+o.from+" la "+o.to
+  :"Receiving "+orderTypeLabel(orderTypeOf(o))+" "+o.no+"\n"+orderSourceOf(o)+" la "+orderDestOf(o);
+ const priced=isT||orderPayable(o);
+ const lines=priced?o.items.map(x=>(x.received==null?"-":x.received)+" / "+x.q+" x "+x.name+" @ "+unitPriceText(x)+" = "+lineTotalText(x,payableQty(o,x))).join("\n")
   :o.items.map(x=>(x.received==null?"-":x.received)+" / "+x.q+" x "+x.name).join("\n");
  return head+"\nDate: "+(o.receivedAt||o.date||"")+"\n\n"+lines+
  (far2.length?"\n\nFAR2: "+far2.map(x=>x.name+" "+(x.received-x.q)).join(", "):"\n\nMa fi far2")+
- (isT?"\n\nGrand total (3al received): "+transferTotalText(o)+"\n"+paymentLineText(o):"")}
+ (priced?"\n\nGrand total (3al received): "+transferTotalText(o)+"\n"+paymentLineText(o):"")}
 function recordTextOf(o,isT){return o.status==="received"?receivingTextOf(o):isT?transferTextOf(o):orderTextOf(o)}
 function copyOrderText(id,isT){const o=db()[isT?"transfers":"orders"].find(x=>x.id===id);if(o)copyAny(recordTextOf(o,isT),"Order text")}
 function waOrderText(id,isT){const o=db()[isT?"transfers":"orders"].find(x=>x.id===id);if(o)wa(recordTextOf(o,isT))}
@@ -827,7 +937,7 @@ function pasteOrder(){let added=0,assumed=[],unknown=[];
   else if(mm=line.match(/^(.+?)\s*(?:x|×)?\s*(\d+(?:\.\d+)?)\s*(l|liter|liters|kg|g|pack|packs|box|pcs)?$/i)){name=mm[1];q=parseFloat(mm[2])}
   else{name=line;q=1;assumed.push(line)}
   const hit=matchItem(name);
-  if(hit){qty[hit]=(qty[hit]||0)+q;added++}else unknown.push(line)}
+  if(hit&&itemOrderType(hit)===orderType){qty[hit]=(qty[hit]||0)+q;added++}else unknown.push(line)}
  $("paste").value="";saveOrderDraft(false);renderAll();
  toast(added+" items nzado"+(assumed.length?", bala quantity = 1":"")+(unknown.length?". Ma la2ayna: "+unknown.join(", "):""))}
 function itemRow(i,store,fn){const q=store[i.name]||0,nm=esc(i.name).replace(/'/g,"\\'");
@@ -835,54 +945,90 @@ function itemRow(i,store,fn){const q=store[i.name]||0,nm=esc(i.name).replace(/'/
  (i.unit?" · "+esc(i.unit):"")+" · "+esc(costText(i.name))+'</span></div><div class="qty">'+
  '<button class="minus" onclick="'+fn+"('"+nm+"',-1)\">&minus;</button><output>"+q+"</output>"+
  '<button onclick="'+fn+"('"+nm+"',1)\">+</button></div></div>"}
-function bump(n,d){qty[n]=Math.max(0,(qty[n]||0)+d);saveOrderDraft(false);renderOrderItems();renderOrderPreview();renderBadges()}
-function tbump(n,d){tQty[n]=Math.max(0,(tQty[n]||0)+d);renderTransferItems()}
+function bump(n,d){if(itemOrderType(n)!==orderType){alert(orderTypeLabel(orderType)+" bass hon.");return}
+ qty[n]=Math.max(0,(qty[n]||0)+d);saveOrderDraft(false);renderOrderItems();renderOrderPreview();renderBadges()}
+function tbump(n,d){if(isSageItem(n)){alert("SAGE & SAVVY ma byerou7 Warehouse dispatch.");return}
+ tQty[n]=Math.max(0,(tQty[n]||0)+d);renderTransferItems()}
+function wbump(n,d){if(isSageItem(n)){alert("SAGE & SAVVY ma byefout Warehouse.");return}
+ wQty[n]=Math.max(0,(wQty[n]||0)+d);renderWarehouseStock()}
 function cats(){return["",...new Set(ITEMS.map(i=>i.cat))]}
 function toggleCode(id,btn){const el=$(id);if(!el||el.disabled)return;const showIt=el.type==="password";el.type=showIt?"text":"password";btn.classList.toggle("on",showIt);btn.setAttribute("aria-label",showIt?"Hide code":"Show code");btn.setAttribute("aria-pressed",showIt?"true":"false");btn.innerHTML=showIt?"&#128584;":"&#128065;";el.focus()}
 function eyeBtn(id){return '<button type="button" class="eye" aria-label="Show code" aria-pressed="false" onclick="toggleCode(\''+id+'\',this)">&#128065;</button>'}
 function renderOrders(){$("ordersMeta").textContent=identityLine()+" · "+today();
- const tabs=[["new","New order"],["receiving","Receiving"],["history","History"],["transfer","Transfer"]];
- $("orderTabs").innerHTML=tabs.map(t=>'<button class="'+(orderTab===t[0]?"on":"")+'" onclick="orderTab=\''+t[0]+'\';renderAll()">'+
-  t[1]+(t[0]==="receiving"&&receivingWaiting()?'<span class="badge">'+receivingWaiting()+"</span>":"")+"</button>").join("");
- if(orderTab==="new")renderOrderNew();else if(orderTab==="receiving")renderReceiving();
- else if(orderTab==="history")renderOrderHistory();else renderTransfer()}
-function renderOrderNew(){const o=draftOf(db(),branch);
+ if(orderTab==="new"||orderTab==="transfer")orderTab=orderTab==="new"?orderType:"dispatch";
+ const tabs=[["sage","SAGE & SAVVY"],["warehouse","Warehouse"],["receiving","Receiving"],
+  ["history","History"],["dispatch","Warehouse dispatch"]];
+ if(isAdmin())tabs.push(["stock","Warehouse stock"]);
+ $("orderTabs").innerHTML=tabs.map(t=>{
+  const act=(t[0]==="sage"||t[0]==="warehouse")?"switchOrderType('"+t[0]+"')"
+   :"orderTab='"+t[0]+"';renderAll()";
+  return '<button class="'+(orderTab===t[0]?"on":"")+'" onclick="'+act+'">'+
+  t[1]+(t[0]==="receiving"&&receivingWaiting()?'<span class="badge">'+receivingWaiting()+"</span>":"")+"</button>"}).join("");
+ if(orderTab==="sage"||orderTab==="warehouse"){orderType=orderTab;renderOrderNew()}
+ else if(orderTab==="receiving")renderReceiving();
+ else if(orderTab==="history")renderOrderHistory();
+ else if(orderTab==="stock"&&isAdmin())renderWarehouseStock();
+ else renderTransfer()}
+function renderOrderNew(){const o=draftOf(db(),branch,orderType);
+ const label=orderTypeLabel(orderType);
  $("orderTabBody").innerHTML=
  '<span class="pill">'+(o?"Draft · editable":"Draft jdid")+"</span>"+
- '<div class="card"><label>Date</label><input type="date" id="odate" value="'+(o&&o.date?o.date:today())+'">'+
+ '<div class="card" style="padding-top:18px"><h2>'+esc(label)+' order · '+esc(branch)+'</h2>'+
+ '<label>Date</label><input type="date" id="odate" value="'+(o&&o.date?o.date:today())+'">'+
  '<label>Search</label><input type="search" id="orderSearch" placeholder="Item..." oninput="renderOrderItems()">'+
- '<div class="tabs" id="orderCats">'+cats().map(c=>'<button class="'+(cat===c?"on":"")+'" onclick="cat=\''+esc(c).replace(/'/g,"\\'")+'\';renderOrderNew()">'+(c||"Kel shi")+"</button>").join("")+"</div></div>"+
- importCard('order')+
+ '<div class="tabs" id="orderCats">'+catsForOrderType(orderType).map(c=>'<button class="'+(cat===c?"on":"")+'" onclick="cat=\''+esc(c).replace(/'/g,"\\'")+'\';renderOrderNew()">'+(c||"Kel shi")+"</button>").join("")+"</div></div>"+
+ importCard("order-"+orderType)+
  '<div id="orderItems"></div>'+
- '<div class="card"><h2>Preview · by supplier</h2><pre id="orderPreview"></pre>'+
+ '<div class="card"><h2>Preview · '+esc(label)+'</h2><pre id="orderPreview"></pre>'+
  '<div class="rowbtns"><button class="btn ghost" onclick="saveOrderDraft(true);renderAll()">Save draft</button>'+
- '<button class="btn" onclick="submitOrder()">Submit la George</button></div>'+
- '<button class="btn wa" onclick="wa(orderTextOf({no:\'(draft)\',branch:branch,date:($(\'odate\')||{}).value||today(),who:who(),items:lines(qty)}))">Eb3at 3al WhatsApp</button>'+
+ '<button class="btn" onclick="submitOrder()">Submit '+esc(label)+'</button></div>'+
+ '<button class="btn wa" onclick="wa(orderTextOf({no:\'(draft)\',branch:branch,orderType:orderType,supplier:orderType===\'sage\'?SAGE:WAREHOUSE,sourceCostCenter:orderType===\'sage\'?SAGE:WAREHOUSE,destination:branch,paymentStatus:\'unpaid\',date:($(\'odate\')||{}).value||today(),who:who(),items:lines(qty)}))">Eb3at 3al WhatsApp</button>'+
  (o?'<button class="btn danger" onclick="deleteOrderDraft()">Delete draft</button>':"")+"</div>";
  renderOrderItems();renderOrderPreview()}
 function renderOrderItems(){const el=$("orderItems");if(!el)return;
- const s=norm(($("orderSearch")||{}).value||"");
- const list=ITEMS.filter(i=>(!cat||i.cat===cat)&&(!s||norm(i.name).includes(s)));
+ const q=norm(($("orderSearch")||{}).value||"");
+ const list=itemsForOrderType(orderType).filter(i=>(!cat||i.cat===cat)&&(!q||norm(i.name).includes(q)));
  el.innerHTML=list.length?list.map(i=>itemRow(i,qty,"bump")).join("")
-  :'<div class="card empty"><div class="big">&#8981;</div><b>Ma fi items</b>Jarreb search tene.</div>'}
-function renderOrderPreview(){const el=$("orderPreview");if(!el)return;const items=lines(qty);
+  :'<div class="card empty"><div class="big">&#8981;</div><b>Ma fi items</b></div>'}
+function renderOrderPreview(){const el=$("orderPreview");if(!el)return;
+ const items=lines(qty).filter(x=>itemOrderType(x.name)===orderType);
  if(!items.length){el.textContent="Ma fi shi ba3d.";return}
- const g=supplierGroups(items);
- el.textContent=Object.keys(g).map(s=>s+":\n"+g[s].map(x=>x.q+" x "+x.name).join("\n")).join("\n\n")+"\n\n"+totalsText(items)}
+ el.textContent=orderTypeLabel(orderType)+" · "+branch+"\n"+
+  items.map(x=>x.q+" x "+x.name).join("\n")+"\n\n"+totalsText(items)+
+  (orderType==="warehouse"?"\nPayment: UNPAID\n"+branch+" btidfa3 la Warehouse":"")}
 function statusPill(s){const map={draft:"Draft · editable",submitted:"Submitted · locked",received:"Received",
  transit:"In transit",open:"Open",inprogress:"In progress",done:"Done"};
  const cls=s==="received"||s==="done"?"green":s==="draft"?"":"lock";
  return'<span class="pill '+cls+'">'+(map[s]||s)+"</span>"}
-function orderBox(o){return'<button class="mrow" onclick="openOrder('+o.id+')"><span class="ic">&#128203;</span><span style="flex:1"><b>'+
- esc(o.no)+" · "+esc(o.branch)+"</b><small>"+esc(o.date||"")+" · "+o.items.length+" items · "+esc(o.who||"")+"</small></span>"+
- statusPill(o.status)+"</button>"}
+function orderBox(o){const t=orderTypeOf(o);
+ return'<button class="mrow" onclick="openOrder('+o.id+')"><span class="ic">&#128203;</span><span style="flex:1"><b>'+
+ esc(orderTypeLabel(t))+" · "+esc(o.no)+" · "+esc(orderDestOf(o))+"</b><small>"+esc(o.date||"")+" · "+
+ o.items.length+" items · "+esc(o.who||"")+
+ (orderPayable(o)?" · "+esc(transferTotalText(o)):"")+"</small></span>"+
+ statusPill(o.status)+(orderPayable(o)?" "+paymentPill(o):"")+"</button>"}
 function renderOrderHistory(){const d=db();
- const list=d.orders.filter(o=>(isAdmin()||o.branch===branch)).slice().reverse();
+ const all=d.orders.filter(o=>(isAdmin()||o.branch===branch)).slice().reverse();
  const tr=d.transfers.filter(t=>isAdmin()||t.to===branch||t.from===branch).slice().reverse();
- $("orderTabBody").innerHTML=(list.length||tr.length)?
-  list.map(orderBox).join("")+tr.map(t=>'<button class="mrow" onclick="openTransfer('+t.id+')"><span class="ic">&#8646;</span><span style="flex:1"><b>'+
-   esc(t.no)+" · "+esc(t.from)+" la "+esc(t.to)+"</b><small>"+esc(t.date)+" · "+t.items.length+" items · "+esc(transferTotalText(t))+
-   " · "+esc(t.to)+" btidfa3 la "+esc(t.from)+"</small></span>"+statusPill(t.status)+" "+paymentPill(t)+"</button>").join("")
+ const chips=[["all","Kel shi"],["sage","SAGE & SAVVY"],["warehouse","Warehouse"],
+  ["warehouse-purchase","Warehouse purchase"],["dispatch","Warehouse dispatch"]];
+ let h='<div class="tabs">'+chips.filter(c=>c[0]!=="warehouse-purchase"||isAdmin())
+  .map(c=>'<button class="'+(histFilter===c[0]?"on":"")+'" onclick="histFilter=\''+c[0]+'\';renderOrders()">'+c[1]+"</button>").join("")+"</div>";
+ const section=(title,list)=>list.length?'<h2 class="invcat">'+esc(title)+"</h2>"+list.map(orderBox).join(""):"";
+ if(histFilter==="all"||histFilter==="sage")
+  h+=section("SAGE & SAVVY",all.filter(o=>orderTypeOf(o)==="sage"));
+ if(histFilter==="all"||histFilter==="warehouse")
+  h+=section("Warehouse",all.filter(o=>orderTypeOf(o)==="warehouse"));
+ if(isAdmin()&&(histFilter==="all"||histFilter==="warehouse-purchase"))
+  h+=section("Warehouse purchase",all.filter(o=>orderTypeOf(o)==="warehouse-purchase"));
+ if(histFilter==="all")
+  h+=section("Order (old)",all.filter(o=>orderTypeOf(o)==="mixed-old"));
+ if(histFilter==="all"||histFilter==="dispatch")
+  h+=tr.length?'<h2 class="invcat">Warehouse dispatch</h2>'+tr.map(t=>
+   '<button class="mrow" onclick="openTransfer('+t.id+')"><span class="ic">&#8646;</span><span style="flex:1"><b>'+
+   esc(t.no)+" · "+esc(t.from)+" la "+esc(t.to)+"</b><small>"+esc(t.date)+" · "+t.items.length+" items · "+
+   esc(transferTotalText(t))+" · "+esc(t.to)+" btidfa3 la "+esc(t.from)+"</small></span>"+
+   statusPill(t.status)+" "+paymentPill(t)+"</button>").join(""):"";
+ $("orderTabBody").innerHTML=(all.length||tr.length)?h
   :'<div class="card empty"><div class="big">&#128203;</div><b>Ma fi orders ba3d</b></div>'}
 function openOrder(id){detailOrderId=id;show("orderdetail")}
 function openTransfer(id){detailOrderId="t"+id;show("orderdetail")}
@@ -890,15 +1036,17 @@ function renderOrderDetail(){const d=db();let o=null,isT=false;
  if(String(detailOrderId).startsWith("t")){o=d.transfers.find(x=>x.id===Number(String(detailOrderId).slice(1)));isT=true}
  else o=d.orders.find(x=>x.id===detailOrderId);
  if(!o){$("orderDetailBody").innerHTML='<div class="card empty"><b>Ma la2ayna el order</b></div>';return}
- const g=supplierGroups(o.items);
- $("orderDetailBody").innerHTML="<h1>"+(isT?"Transfer ":"Order ")+esc(o.no)+'</h1><p class="sub">'+esc(isT?o.from+" la "+o.to:o.branch)+
-  " · "+esc(o.date||"")+"</p>"+statusPill(o.status)+(isT?" "+paymentPill(o):"")+
-  '<div class="card">'+Object.keys(g).map(s=>"<b>"+esc(s)+"</b>"+g[s].map(x=>'<div class="item"><div class="nm"><b>'+esc(x.name)+
-   "</b><span>"+esc(x.cat||"")+(isT?" · @ "+esc(unitPriceText(x)):"")+(x.received!=null?" · received "+x.received:"")+
-   '</span></div><b>'+(isT?x.q+" = "+esc(lineTotalText(x,payableQty(o,x))):x.q)+"</b></div>").join("")).join("")+
-  (isT?'<p><b>Grand total: '+esc(transferTotalText(o))+"</b>"+(o.status==="received"?' <span class="small">(3al received quantity)</span>':"")+"</p>":"")+
+ const priced=isT||orderPayable(o);
+ $("orderDetailBody").innerHTML="<h1>"+(isT?"Warehouse dispatch ":esc(orderTypeLabel(orderTypeOf(o)))+" order ")+esc(o.no)+
+  '</h1><p class="sub">'+esc(isT?o.from+" la "+o.to:orderSourceOf(o)+" la "+orderDestOf(o))+
+  " · "+esc(o.date||"")+"</p>"+statusPill(o.status)+(priced?" "+paymentPill(o):"")+
+  '<div class="card"><b>'+esc(isT?o.from:orderSourceOf(o))+"</b>"+
+  o.items.map(x=>'<div class="item"><div class="nm"><b>'+esc(x.name)+
+   "</b><span>"+esc(x.cat||"")+(priced?" · @ "+esc(unitPriceText(x)):"")+(x.received!=null?" · received "+x.received:"")+
+   '</span></div><b>'+(priced?x.q+" = "+esc(lineTotalText(x,payableQty(o,x))):x.q)+"</b></div>").join("")+
+  (priced?'<p><b>Grand total: '+esc(transferTotalText(o))+"</b>"+(o.status==="received"?' <span class="small">(3al received quantity)</span>':"")+"</p>":"")+
   '<p class="small">'+(o.submittedAt?"Submitted "+esc(o.submittedAt)+(o.submittedTime?" "+esc(o.submittedTime):"")+" · ":"")+esc(o.who||"")+"</p></div>"+
-  (isT?paymentCardHtml(o):"")+
+  (priced?paymentCardHtml(o,isT):"")+
   (o.status==="submitted"||o.status==="transit"?'<button class="btn green" onclick="orderTab=\'receiving\';show(\'orders\')">Receiving</button>':"")+
   (!isT&&o.status!=="draft"?'<button class="btn ghost" onclick="repeatOrder('+o.id+')">Repeat ka draft jdid</button>':"")+
   histBtns("copyOrderText("+o.id+","+(isT?1:0)+")","waOrderText("+o.id+","+(isT?1:0)+")")+
@@ -906,32 +1054,65 @@ function renderOrderDetail(){const d=db();let o=null,isT=false;
   '<button class="btn ghost" onclick="orderTab=\'history\';show(\'orders\')">Back</button>'}
 function adminCorrectOrder(){alert("Correction el submitted bass la George / Elie / Michel, w btet2akkad bel backend. El order byedal locked 3al telephone.")}
 function repeatOrder(id){const o=db().orders.find(x=>x.id===id);if(!o)return;
- qty={};o.items.forEach(x=>qty[x.name]=x.q);branch=o.branch;localStorage.setItem("mo_branch",branch);
- saveOrderDraft(false);orderTab="new";show("orders");toast("Draft jdid men "+o.no)}
+ branch=o.branch;localStorage.setItem("mo_branch",branch);
+ const types=["sage","warehouse"].filter(t=>o.items.some(x=>itemOrderType(x.name)===t));
+ types.forEach(t=>{orderType=t;qty={};
+  o.items.filter(x=>itemOrderType(x.name)===t).forEach(x=>qty[x.name]=x.q);saveOrderDraft(false)});
+ orderType=types[0]||"sage";orderTab=orderType;loadOrderDraft();show("orders");
+ toast(types.length>1?"2 drafts jded men "+o.no:"Draft jdid men "+o.no)}
 function recvForm(kind,id,items){return items.map((x,i)=>'<div class="recvrow"><span>'+esc(x.name)+
  " (ordered "+x.q+')</span><input type="number" inputmode="decimal" id="recv-'+kind+"-"+id+"-"+i+'" value="'+
  (x.received==null?x.q:x.received)+'"></div>').join("")}
+function recvOrderCard(o){const t=orderTypeOf(o),priced=orderPayable(o);
+ return '<div class="card"><b>'+esc(orderTypeLabel(t))+" · "+esc(o.no)+" · "+
+  esc(orderSourceOf(o))+" la "+esc(orderDestOf(o))+"</b> "+statusPill(o.status)+
+  (priced?" "+paymentPill(o):"")+
+  '<p class="small">'+esc(o.date||"")+" · "+esc(o.who||"")+"</p>"+
+  (priced?o.items.map(x=>'<p class="small">'+esc(transferLineText(x))+"</p>").join("")+
+   '<p><b>Grand total: '+esc(transferTotalText(o))+"</b></p>":"")+
+  recvForm("o",o.id,o.items)+importCard("recv:o:"+o.id)+
+  '<button class="btn green" onclick="confirmRecv(\'o\','+o.id+')">Confirm receiving</button>'+
+  (priced&&isAdmin()&&paymentOf(o)==="unpaid"
+   ?'<button class="btn ghost" onclick="markOrderPaid('+o.id+',1)">Mark paid</button>':"")+"</div>"}
 function renderReceiving(){const d=db();let h="";
- d.orders.filter(o=>o.branch===branch&&o.status==="submitted").forEach(o=>{
-  h+='<div class="card"><b>'+esc(o.no)+" · "+esc(o.branch)+"</b> "+statusPill(o.status)+
-   '<p class="small">'+esc(o.date||"")+" · "+esc(o.who||"")+"</p>"+recvForm("o",o.id,o.items)+importCard('recv:o:'+o.id)+
-   '<button class="btn green" onclick="confirmRecv(\'o\','+o.id+')">Confirm receiving</button></div>'});
- d.transfers.filter(t=>t.to===branch&&t.status==="transit").forEach(t=>{
+ const waiting=d.orders.filter(o=>o.status==="submitted"&&
+  (o.branch===branch||(isAdmin()&&orderTypeOf(o)==="warehouse-purchase")));
+ const sage=waiting.filter(o=>orderTypeOf(o)==="sage");
+ const wh=waiting.filter(o=>orderTypeOf(o)==="warehouse");
+ const pur=waiting.filter(o=>orderTypeOf(o)==="warehouse-purchase");
+ const old=waiting.filter(o=>orderTypeOf(o)==="mixed-old");
+ if(sage.length)h+='<h2 class="invcat">SAGE &amp; SAVVY</h2>'+sage.map(recvOrderCard).join("");
+ if(wh.length)h+='<h2 class="invcat">Warehouse</h2>'+wh.map(recvOrderCard).join("");
+ if(pur.length)h+='<h2 class="invcat">Warehouse purchase</h2>'+pur.map(recvOrderCard).join("");
+ if(old.length)h+='<h2 class="invcat">Order (old)</h2>'+old.map(recvOrderCard).join("");
+ const transit=d.transfers.filter(t=>t.to===branch&&t.status==="transit");
+ if(transit.length)h+='<h2 class="invcat">Warehouse dispatch</h2>';
+ transit.forEach(t=>{
   h+='<div class="card"><b>'+esc(t.no)+" · "+esc(t.from)+" la "+esc(t.to)+"</b> "+statusPill(t.status)+" "+paymentPill(t)+
    '<p class="small">'+esc(t.date)+"</p>"+
    t.items.map(x=>'<p class="small">'+esc(transferLineText(x))+"</p>").join("")+
    '<p><b>Grand total: '+esc(transferTotalText(t))+"</b><br><span class=\"small\">"+esc(t.to)+" btidfa3 la "+esc(t.from)+
    " · el total el neha2e 3al received quantity</span></p>"+
-   recvForm("t",t.id,t.items)+importCard('recv:t:'+t.id)+
+   recvForm("t",t.id,t.items)+importCard("recv:t:"+t.id)+
    '<button class="btn green" onclick="confirmRecv(\'t\','+t.id+')">Confirm receiving</button>'+
    (isAdmin()&&paymentOf(t)==="unpaid"?'<button class="btn ghost" onclick="markTransferPaid('+t.id+',1)">Mark paid</button>':"")+"</div>"});
- d.transfers.filter(t=>t.to===branch&&t.status==="received"&&paymentOf(t)==="unpaid").forEach(t=>{
+ const unpaidOrders=d.orders.filter(o=>orderPayable(o)&&o.status==="received"&&
+   paymentOf(o)==="unpaid"&&(o.branch===branch||isAdmin()));
+ if(unpaidOrders.length)h+='<h2 class="invcat">Received · unpaid</h2>';
+ unpaidOrders.forEach(o=>{
+  h+='<div class="card"><b>'+esc(orderTypeLabel(orderTypeOf(o)))+" · "+esc(o.no)+" · "+
+   esc(orderSourceOf(o))+" la "+esc(orderDestOf(o))+"</b> "+statusPill(o.status)+" "+paymentPill(o)+
+   '<p><b>'+esc(orderDestOf(o))+" btidfa3 la "+esc(orderSourceOf(o))+": "+esc(transferTotalText(o))+"</b></p>"+
+   o.items.map(x=>'<p class="small">'+esc(transferLineText(x,payableQty(o,x)))+"</p>").join("")+
+   histBtns("copyOrderText("+o.id+",0)","waOrderText("+o.id+",0)")+
+   (isAdmin()?'<button class="btn green" onclick="markOrderPaid('+o.id+',1)">Mark paid</button>':"")+"</div>"});
+ const unpaidTr=d.transfers.filter(t=>t.to===branch&&t.status==="received"&&paymentOf(t)==="unpaid");
+ unpaidTr.forEach(t=>{
   h+='<div class="card"><b>'+esc(t.no)+" · "+esc(t.from)+" la "+esc(t.to)+"</b> "+statusPill(t.status)+" "+paymentPill(t)+
    '<p><b>'+esc(t.to)+" btidfa3 la "+esc(t.from)+": "+esc(transferTotalText(t))+"</b></p>"+
    t.items.map(x=>'<p class="small">'+esc(transferLineText(x,payableQty(t,x)))+"</p>").join("")+
    histBtns("copyOrderText("+t.id+",1)","waOrderText("+t.id+",1)")+
-   (isAdmin()?'<button class="btn green" onclick="markTransferPaid('+t.id+',1)">Mark paid</button>'
-    :"")+"</div>"});
+   (isAdmin()?'<button class="btn green" onclick="markTransferPaid('+t.id+',1)">Mark paid</button>':"")+"</div>"});
  $("orderTabBody").innerHTML=h||'<div class="card empty"><div class="big">&#10003;</div><b>Ma fi shi la el receiving</b></div>'}
 function confirmRecv(kind,id){const d=db();
  const o=kind==="o"?d.orders.find(x=>x.id===id):d.transfers.find(x=>x.id===id);if(!o)return;
@@ -971,11 +1152,11 @@ function setImportRow(i,field,val){if(!tImportRows[i])return;
 function deleteImportRow(i){tImportRows.splice(i,1);renderTransfer()}
 function confirmTransferImport(){
  if(!tImportRows.length){alert("Awwal e2ra el lista.");return}
- const bad=tImportRows.filter(r=>!r.name||!(r.q>0));
+ const bad=tImportRows.filter(r=>!r.name||!(r.q>0)||isSageItem(r.name));
  if(bad.length){alert("Fi "+bad.length+" satr ba3d ma tza99at. Ekhtar el item aw emsa7 el satr.");return}
  tImportRows.forEach(r=>{tQty[r.name]=(tQty[r.name]||0)+r.q});
  const n=tImportRows.length;tImportRows=[];tImportText="";tOcrStatus="";tOcrThumb="";
- renderTransfer();toast(n+" items nzado 3al transfer Kaslik la "+tTo);
+ renderTransfer();toast(n+" items nzado 3al Warehouse dispatch la "+tTo);
  const p=$("tPreview");if(p)p.scrollIntoView({behavior:"smooth",block:"center"})}
 async function transferPhoto(input){
  const f=input.files&&input.files[0];if(!f)return;
@@ -1001,8 +1182,8 @@ async function transferPhoto(input){
  }catch(e){tOcrBusy=false;tOcrStatus="Ma aderna ne2ra el soura (badha internet la awwal marra). Ensa5 el text w elza2o hon.";renderTransfer()}}
 function importPreviewHtml(){
  if(!tImportRows.length)return"";
- const opts='<option value="">Ekhtar item...</option>'+ITEMS.map(i=>'<option value="'+esc(i.name)+'">'+esc(i.name)+'</option>').join("");
- return'<div class="card"><h2>Preview el import</h2><p class="small">Kaslik la '+esc(tTo)+'</p>'+
+ const opts='<option value="">Ekhtar item...</option>'+itemsForOrderType("warehouse").map(i=>'<option value="'+esc(i.name)+'">'+esc(i.name)+'</option>').join("");
+ return'<div class="card"><h2>Preview el import</h2><p class="small">Warehouse la '+esc(tTo)+'</p>'+
  tImportRows.map((r,i)=>'<div class="importrow'+(r.name?"":" unknown")+'"><div class="importraw">'+esc(r.raw)+
   (r.name?"":' · <b>ma t3arraf, ekhtar:</b>')+'</div><div><label>Item</label><select onchange="setImportRow('+i+',\'name\',this.value)">'+
   opts.replace('value="'+esc(r.name)+'"','value="'+esc(r.name)+'" selected')+'</select></div>'+
@@ -1010,36 +1191,103 @@ function importPreviewHtml(){
   '<button class="del" aria-label="Delete row" onclick="deleteImportRow('+i+')">&times;</button></div>').join("")+
  '<button class="btn green" onclick="confirmTransferImport()">Confirm w zid 3al transfer</button></div>'}
 function renderTransfer(){
- $("orderTabBody").innerHTML='<div class="card" style="padding-top:18px"><h2>Transfer men Kaslik</h2><label>La ayya branch?</label>'+
- '<div class="seg">'+["Dekwaneh","Jounieh"].map(b=>'<button class="'+(tTo===b?"on":"")+'" onclick="tTo=\''+b+'\';renderTransfer()">'+b+"</button>").join("")+"</div>"+
- '</div>'+'<div class="card"><label>Category</label><div class="tabs" id="transferCats">'+cats().map(c=>'<button class="'+(tCat===c?"on":"")+'" onclick="tCat=\''+esc(c).replace(/'/g,"\\'")+'\';renderTransfer()">'+(c||"Kel shi")+"</button>").join("")+'</div><label>Search</label><input type="search" id="tSearch" placeholder="Item..." value="'+esc(tSearchVal)+'" oninput="tSearchVal=this.value;renderTransferItems()"></div>'+importCard('transfer')+
+ $("orderTabBody").innerHTML='<div class="card" style="padding-top:18px"><h2>Warehouse dispatch</h2><label>La ayya branch?</label>'+
+ '<div class="seg">'+BRANCHES.map(b=>'<button class="'+(tTo===b?"on":"")+'" onclick="tTo=\''+b+'\';renderTransfer()">'+b+"</button>").join("")+"</div>"+
+ '</div><div class="card"><label>Category</label><div class="tabs" id="transferCats">'+
+ catsForOrderType("warehouse").map(c=>'<button class="'+(tCat===c?"on":"")+'" onclick="tCat=\''+esc(c).replace(/'/g,"\\'")+'\';renderTransfer()">'+(c||"Kel shi")+"</button>").join("")+
+ '</div><label>Search</label><input type="search" id="tSearch" placeholder="Item..." value="'+esc(tSearchVal)+'" oninput="tSearchVal=this.value;renderTransferItems()"></div>'+
+ importCard("transfer")+
  '<div id="tItems"></div><div class="card"><pre id="tPreview">Ma fi shi ba3d.</pre>'+
- '<button class="btn" onclick="createTransfer()">Eb3at transfer (in transit)</button>'+
- '<button class="btn wa" onclick="wa(transferTextOf({no:\'(draft)\',from:\'Kaslik\',to:tTo,date:today(),who:who(),status:\'transit\',paymentStatus:\'unpaid\',items:lines(tQty)}))">Eb3at 3al WhatsApp</button></div>';
+ '<button class="btn" onclick="createTransfer()">Eb3at Warehouse dispatch (in transit)</button>'+
+ '<button class="btn wa" onclick="wa(transferTextOf({no:\'(draft)\',from:WAREHOUSE,to:tTo,date:today(),who:who(),status:\'transit\',paymentStatus:\'unpaid\',items:lines(tQty)}))">Eb3at 3al WhatsApp</button></div>';
  renderTransferItems()}
 function renderTransferItems(){const el=$("tItems");if(!el)return;
- const s=norm(($("tSearch")||{}).value||"");
- const list=ITEMS.filter(i=>(!tCat||i.cat===tCat)&&(!s||norm(i.name).includes(s)));
+ const q=norm(($("tSearch")||{}).value||"");
+ const list=itemsForOrderType("warehouse").filter(i=>(!tCat||i.cat===tCat)&&(!q||norm(i.name).includes(q)));
  el.innerHTML=list.length?(tCat?'<h2 class="invcat">'+esc(tCat)+"</h2>":"")+list.map(i=>itemRow(i,tQty,"tbump")).join("")
   :'<div class="card empty"><b>Ma fi items</b></div>';
  const items=lines(tQty),p=$("tPreview");
- if(p){const draft={from:"Kaslik",to:tTo,status:"transit",paymentStatus:"unpaid",items:items};
+ if(p){const draft={from:WAREHOUSE,to:tTo,status:"transit",paymentStatus:"unpaid",items:items};
   p.textContent=items.length?items.map(x=>transferLineText(x)).join("\n")+
    "\n\nGrand total: "+transferTotalText(draft)+"\n"+paymentLineText(draft):"Ma fi shi ba3d."}}
-function createTransfer(){const items=lines(tQty);if(!items.length){alert("7ot quantity awwal.");return}
- const d=db(),t={id:Date.now(),no:"TRF-"+(1001+d.transfers.length),from:"Kaslik",to:tTo,branch:"Kaslik",
+function createTransfer(){const items=lines(tQty).filter(x=>!isSageItem(x.name));
+ if(!items.length){alert("7ot quantity awwal.");return}
+ const d=db(),t={id:uid(),no:"WH-DSP-"+String(uid()).slice(-7),from:WAREHOUSE,to:tTo,branch:tTo,
+  sourceCostCenter:WAREHOUSE,destination:tTo,orderType:"warehouse-dispatch",
   date:today(),who:who(),status:"transit",paymentStatus:"unpaid",paidBy:"",paidAt:"",items:items};
- d.transfers.push(t);saveDb(d);tQty={};toast(t.no+" in transit · "+transferTotalText(t)+" · UNPAID");sync(buildTransferPayload(t));
- orderTab="history";renderAll()}
+ d.transfers.push(t);saveDb(d);tQty={};toast(t.no+" in transit · "+transferTotalText(t)+" · UNPAID");
+ sync(buildTransferPayload(t));orderTab="history";renderAll()}
 
+/* ---- Warehouse stock + purchases (admin, separate cost center) ---- */
+function warehouseStockRows(d){
+ const stock={};
+ const add=(name,q)=>{stock[name]=(stock[name]||0)+q};
+ d.orders.filter(o=>orderTypeOf(o)==="warehouse-purchase"&&o.status==="received")
+  .forEach(o=>o.items.forEach(x=>add(x.name,x.received==null?x.q:x.received)));
+ d.orders.filter(o=>orderTypeOf(o)==="warehouse"&&o.status==="received")
+  .forEach(o=>o.items.forEach(x=>add(x.name,-(x.received==null?x.q:x.received))));
+ d.transfers.filter(t=>t.from===WAREHOUSE&&t.status==="received")
+  .forEach(t=>t.items.forEach(x=>add(x.name,-(x.received==null?x.q:x.received))));
+ return Object.keys(stock).filter(n=>stock[n]!==0).sort()
+  .map(n=>({name:n,q:stock[n]}))}
+function submitWarehousePurchase(){
+ const items=lines(wQty).filter(x=>!isSageItem(x.name));
+ if(!items.length){alert("7ot quantity awwal.");return}
+ const d=db(),o={id:uid(),no:"WH-PUR-"+String(uid()).slice(-7),branch:"Kaslik",
+  status:"submitted",created:today(),date:today(),who:who(),submittedAt:today(),
+  submittedTime:nowTime(),orderType:"warehouse-purchase",supplier:"Supplier",
+  sourceCostCenter:"Supplier",destination:WAREHOUSE,paymentStatus:"unpaid",items:items};
+ d.orders.push(o);saveDb(d);wQty={};toast("Warehouse purchase submitted bel system");
+ sync(buildOrderPayload(o));orderTab="history";histFilter="warehouse-purchase";renderAll()}
+function renderWarehouseStock(){const d=db();
+ const owed=BRANCHES.map(b=>{
+  const os=d.orders.filter(o=>orderTypeOf(o)==="warehouse"&&o.branch===b&&
+   o.status!=="draft"&&paymentOf(o)==="unpaid");
+  const ts=d.transfers.filter(t=>t.from===WAREHOUSE&&t.to===b&&paymentOf(t)==="unpaid");
+  const tot=[...os,...ts].reduce((a,x)=>{const v=transferTotals(x);a.lbp+=v.lbp;a.usd+=v.usd;return a},{lbp:0,usd:0});
+  return{b:b,n:os.length+ts.length,tot:tot}});
+ const paidToWh=[...d.orders.filter(o=>orderTypeOf(o)==="warehouse"&&paymentOf(o)==="paid"),
+  ...d.transfers.filter(t=>t.from===WAREHOUSE&&paymentOf(t)==="paid")]
+  .reduce((a,x)=>{const v=transferTotals(x);a.lbp+=v.lbp;a.usd+=v.usd;return a},{lbp:0,usd:0});
+ const pur=d.orders.filter(o=>orderTypeOf(o)==="warehouse-purchase"&&o.status!=="draft");
+ const purUnpaid=pur.filter(o=>paymentOf(o)==="unpaid")
+  .reduce((a,x)=>{const v=transferTotals(x);a.lbp+=v.lbp;a.usd+=v.usd;return a},{lbp:0,usd:0});
+ const stock=warehouseStockRows(d);
+ const q=norm(wSearchVal);
+ const list=itemsForOrderType("warehouse").filter(i=>(!wCat||i.cat===wCat)&&(!q||norm(i.name).includes(q)));
+ const purItems=lines(wQty).filter(x=>!isSageItem(x.name));
+ $("orderTabBody").innerHTML=
+ '<div class="card" style="padding-top:18px"><h2>Warehouse · Kaslik</h2>'+
+ owed.map(x=>'<p><b>'+esc(x.b)+' btidfa3 la Warehouse</b><br><span class="small">'+
+  x.n+" unpaid · "+esc(moneyPair(x.tot.lbp,x.tot.usd))+"</span></p>").join("")+
+ '<p><b>Paid la Warehouse</b><br><span class="small">'+esc(moneyPair(paidToWh.lbp,paidToWh.usd))+"</span></p>"+
+ '<p><b>Warehouse purchases unpaid</b><br><span class="small">'+
+  pur.filter(o=>paymentOf(o)==="unpaid").length+" · "+esc(moneyPair(purUnpaid.lbp,purUnpaid.usd))+"</span></p></div>"+
+ '<div class="card"><h2>Warehouse stock</h2>'+
+ (stock.length?stock.map(x=>'<div class="item"><div class="nm"><b>'+esc(x.name)+
+   '</b><span>@ '+esc(costText(x.name))+'</span></div><b>'+x.q+"</b></div>").join("")
+  :'<p class="small">Ma fi stock ba3d.</p>')+"</div>"+
+ '<div class="card"><h2>Warehouse purchase</h2><label>Category</label><div class="tabs">'+
+ catsForOrderType("warehouse").map(c=>'<button class="'+(wCat===c?"on":"")+'" onclick="wCat=\''+esc(c).replace(/'/g,"\\'")+'\';renderWarehouseStock()">'+(c||"Kel shi")+"</button>").join("")+
+ '</div><label>Search</label><input type="search" placeholder="Item..." value="'+esc(wSearchVal)+
+ '" oninput="wSearchVal=this.value;renderWarehouseStock()"></div>'+
+ importCard("warehouse-purchase")+
+ '<div>'+list.map(i=>itemRow(i,wQty,"wbump")).join("")+"</div>"+
+ '<div class="card"><h2>Preview · Warehouse purchase</h2><pre>'+
+ esc(purItems.length?purItems.map(x=>x.q+" x "+x.name).join("\n")+"\n\n"+totalsText(purItems)+
+  "\nPayment: UNPAID\nWarehouse btidfa3 la Supplier":"Ma fi shi ba3d.")+"</pre>"+
+ '<button class="btn" onclick="submitWarehousePurchase()">Submit Warehouse purchase</button>'+
+ '<button class="btn wa" onclick="wa(orderTextOf({no:\'(draft)\',branch:\'Kaslik\',orderType:\'warehouse-purchase\',supplier:\'Supplier\',sourceCostCenter:\'Supplier\',destination:WAREHOUSE,paymentStatus:\'unpaid\',date:today(),who:who(),items:lines(wQty)}))">Eb3at 3al WhatsApp</button></div>'}
 
 /* ---- generic import: paste/WhatsApp, photo OCR, PDF, Excel/CSV ----
    Every context: extract text -> parse -> editable preview -> confirm.
    Nothing is added/submitted before confirm. Submit stays system-only. */
 const IMP={};
 const IMP_CFG={
- order:{t:"Import el order",h:"",ph:"5 x Croissant Cheese\nCroissant Chocolate 3\nWater 2",confirm:"Confirm w zid 3al order"},
- transfer:{t:"Import el transfer",h:"",ph:"5 x Croissant Cheese\nCroissant Chocolate 3\n2 x Water",confirm:"Confirm w zid 3al transfer"},
+ "order-sage":{t:"Import SAGE & SAVVY",h:"",ph:"5 x Croissant Cheese\nCroissant Chocolate 3",confirm:"Confirm w zid 3al SAGE & SAVVY order"},
+ "order-warehouse":{t:"Import Warehouse",h:"",ph:"Water 2\nFull Fat Milk 10",confirm:"Confirm w zid 3al Warehouse order"},
+ "warehouse-purchase":{t:"Import Warehouse purchase",h:"",ph:"Water 24\nFull Fat Milk 20",confirm:"Confirm w zid 3al Warehouse purchase"},
+ transfer:{t:"Import Warehouse dispatch",h:"",ph:"2 x Water\nFull Fat Milk 10",confirm:"Confirm w zid 3al Warehouse dispatch"},
  jard:{t:"Import el Jard",h:"",ph:"Croissant Cheese: 12\nWater 24\nMilk: 0",confirm:"Confirm w nazzel 3al Jard"},
  schedule:{t:"Import el schedule",h:"",ph:"Sara 2026-12-29 08:00-16:00 Kaslik\nKarim Tue 9-17 Dekwaneh\nMaya 30/12 07:30-15:30",confirm:"Confirm w zid el schedule"},
  maint:{t:"Import maintenance",h:"",ph:"Espresso machine | steam da3if | urgent | Bar\nFridge | ma 3am ybarred | normal | Kitchen",confirm:"Confirm w a3mel el requests"},
@@ -1049,7 +1297,7 @@ const IMP_CFG={
 function impCfg(ctx){return IMP_CFG[ctx]||{t:"Import el receiving",h:"",ph:"Croissant Cheese 5\nWater 2",confirm:"Confirm w nazzel el received"}}
 function impState(ctx){if(!IMP[ctx])IMP[ctx]={text:"",rows:[],status:"",thumb:"",busy:false};return IMP[ctx]}
 function impRerender(ctx){
- if(ctx==="order"||ctx==="transfer"||ctx.startsWith("recv:"))renderOrders();
+ if(ctx.startsWith("order-")||ctx==="transfer"||ctx==="warehouse-purchase"||ctx.startsWith("recv:"))renderOrders();
  else if(ctx==="jard")renderInventory();
  else if(ctx==="schedule")renderClock();
  else if(ctx==="maint")renderMaintNew();
@@ -1083,10 +1331,13 @@ function impOpts(list,cur){return list.map(o=>{const v=Array.isArray(o)?o[0]:o,l
 function impPreviewHtml(ctx){const st=impState(ctx);if(!st.rows.length)return "";
  const c=impCfg(ctx);
  let body="";
- if(ctx==="order"||ctx==="transfer"||ctx==="jard"||ctx.startsWith("recv:")){
-  body=st.rows.map((r,i)=>'<div class="importrow'+(r.name?"":" unknown")+'"><div class="importraw">'+esc(r.raw)+
-   (r.name?"":' · <b>ma t3arraf, ekhtar:</b>')+'</div><div><label>Item</label><select onchange="impSet(\''+ctx+'\','+i+',\'name\',this.value)">'+
-   impOpts([""].concat(ITEMS.map(x=>x.name)),r.name)+'</select></div>'+
+ if(ctx.startsWith("order-")||ctx==="transfer"||ctx==="warehouse-purchase"||ctx==="jard"||ctx.startsWith("recv:")){
+  const impItems=ctx==="order-sage"?itemsForOrderType("sage")
+   :(ctx==="order-warehouse"||ctx==="transfer"||ctx==="warehouse-purchase")?itemsForOrderType("warehouse"):ITEMS;
+  const impWrong=r=>!!r.name&&!impItems.some(x=>x.name===r.name);
+  body=st.rows.map((r,i)=>'<div class="importrow'+(r.name&&!impWrong(r)?"":" unknown")+'"><div class="importraw">'+esc(r.raw)+
+   (!r.name?' · <b>ma t3arraf, ekhtar:</b>':impWrong(r)?' · <b>mesh bi hal order:</b>':"")+'</div><div><label>Item</label><select onchange="impSet(\''+ctx+'\','+i+',\'name\',this.value)">'+
+   impOpts([""].concat(impItems.map(x=>x.name)),r.name)+'</select></div>'+
    '<div><label>'+(ctx==="jard"?"Count":"Qty")+'</label><input type="number" inputmode="decimal" min="0" step="any" value="'+(r.q===""?"":r.q)+'" onchange="impSet(\''+ctx+'\','+i+',\'q\',this.value)"></div>'+
    '<button class="del" aria-label="Delete row" onclick="impDel(\''+ctx+'\','+i+')">&times;</button></div>').join("");
   /* fix first empty option label */
@@ -1147,7 +1398,7 @@ function impCells(line){
   cells.push(cur.trim());return cells}
  return null}
 function impPreprocess(ctx,text){
- const itemCtx=(ctx==="order"||ctx==="transfer"||ctx==="jard"||ctx.startsWith("recv:"));
+ const itemCtx=(ctx.startsWith("order-")||ctx==="transfer"||ctx==="warehouse-purchase"||ctx==="jard"||ctx.startsWith("recv:"));
  return String(text||"").split(/\r?\n/).map(line=>{
   if(ctx==="closing"&&/[:=]/.test(line))return line; /* thousands commas stay */
   const cells=impCells(line.trim());
@@ -1369,7 +1620,10 @@ async function impFile(ctx,input){
 /* --- confirm per context: preview is the approval, submit stays separate --- */
 function impBad(ctx,rows){
  if(ctx==="jard")return rows.filter(r=>!r.name||r.q===""||r.q==null||!(r.q>=0));
- if(ctx==="order"||ctx==="transfer"||ctx.startsWith("recv:"))return rows.filter(r=>!r.name||!(r.q>0));
+ if(ctx==="order-sage")return rows.filter(r=>!r.name||!(r.q>0)||!isSageItem(r.name));
+ if(ctx==="order-warehouse"||ctx==="transfer"||ctx==="warehouse-purchase")
+  return rows.filter(r=>!r.name||!(r.q>0)||isSageItem(r.name));
+ if(ctx.startsWith("recv:"))return rows.filter(r=>!r.name||!(r.q>0));
  if(ctx==="schedule")return rows.filter(r=>!r.who||!r.date||!r.start||!r.end||!BRANCHES.includes(r.branch));
  if(ctx==="maint")return rows.filter(r=>!r.equipment||!r.issue);
  if(ctx==="checklist")return rows.filter(r=>r.idx===""||r.idx==null);
@@ -1382,7 +1636,11 @@ function impConfirm(ctx){
  const bad=impBad(ctx,rows);
  if(bad.length){alert("Fi "+bad.length+" satr ba3d ma tza99at. Ekhtar / zabbett aw emsa7 el satr.");return}
  const n=rows.length;
- if(ctx==="order"){rows.forEach(r=>{qty[r.name]=(qty[r.name]||0)+r.q});saveOrderDraft(false)}
+ if(ctx==="order-sage"||ctx==="order-warehouse"){
+  const t=ctx==="order-sage"?"sage":"warehouse";
+  if(orderType!==t){saveOrderDraft(false);orderType=t;orderTab=t;loadOrderDraft()}
+  rows.forEach(r=>{qty[r.name]=(qty[r.name]||0)+r.q});saveOrderDraft(false)}
+ else if(ctx==="warehouse-purchase"){rows.forEach(r=>{wQty[r.name]=(wQty[r.name]||0)+r.q})}
  else if(ctx==="transfer"){rows.forEach(r=>{tQty[r.name]=(tQty[r.name]||0)+r.q})}
  else if(ctx==="jard"){
   const d=db();let draft=invDraft(d);
@@ -1394,6 +1652,8 @@ function impConfirm(ctx){
   const parts=ctx.split(":"),kind=parts[1],id=parts[2];
   const d=db(),o=kind==="o"?d.orders.find(x=>String(x.id)===id):d.transfers.find(x=>String(x.id)===id);
   if(!o){alert("Ma la2ayna el order el waiting.");return}
+  const notIn=rows.filter(r=>!o.items.some(x=>x.name===r.name));
+  if(notIn.length){alert("Fi "+notIn.length+" satr mesh bi hal order. Emsa7oun aw zabbett el item.");return}
   let filled=0;
   rows.forEach(r=>{const i=o.items.findIndex(x=>x.name===r.name);
    if(i>=0){const el=$("recv-"+kind+"-"+id+"-"+i);if(el){el.value=r.q;filled++}}});
@@ -1449,12 +1709,25 @@ function impConfirm(ctx){
    const old=byName||byCode;
    if(old){list[list.indexOf(old)]=Object.assign({},old,rec);updated++}
    else{list.push(rec);added++}}
-  if(STAGING)saveStaffList(list);
-  else{rows.forEach(r=>{const rec=list.find(x=>String(x.code)===r.code);
-   if(rec)postPayload({action:"staffSave",code:staffCode(),adminCode:staffCode(),by:who(),oldCode:"",staff:rec})});
-   saveStaffList(list)}
-  st.rows=[];st.text="";st.status="";st.thumb="";
-  toast(added+" staff nzado, "+updated+" t7addaso");renderProfile();return}
+  const finishStaffImport=()=>{
+   st.rows=[];st.text="";st.status="";st.thumb="";
+   if(rows.length){const first=list.find(x=>String(x.code)===rows[0].code);
+    if(first)staffBranchTab=first.branch}
+   toast(added+" staff nzado, "+updated+" t7addaso");renderProfile()};
+  if(STAGING){saveStaffList(list);finishStaffImport();return}
+  (async()=>{
+   for(const r of rows){
+    const rec=list.find(x=>String(x.code)===r.code);if(!rec)continue;
+    const before=staffList().find(x=>
+     String(x.name).trim().toLowerCase()===rec.name.toLowerCase());
+    try{const res=await postPayload({action:"staffSave",code:staffCode(),
+      adminCode:staffCode(),by:who(),oldCode:before?before.code:"",staff:rec});
+     if(res.ok&&Array.isArray(res.staff)&&res.staff.length)saveStaffList(res.staff);
+     else if(!res.ok){alert(res.error||"Ma n7afaz "+rec.name);return}
+    }catch(e){alert("Ma fi internet, ma n7afaz "+rec.name);return}}
+   saveStaffList(staffList().length?staffList():list);
+   finishStaffImport();refreshStaffFromBackend(true)})();
+  return}
  st.rows=[];st.text="";st.status="";st.thumb="";
  toast(n+" satr nzado bel system, ma tba3at shi ba3d");
  impRerender(ctx)}
@@ -2077,8 +2350,16 @@ function renderDashboard(){
   if(view==="dashboard")show("home");return}
  $("dashMeta").textContent=today()+" · "+nowTime()+" · "+who()+" · Admin · all branches";
  const d=db(),submitted=d.orders.filter(o=>o.status==="submitted");
- const bySupplier={};submitted.forEach(o=>o.items.forEach(i=>{
-  const s=i.supplier||"Supplier: confirm ma3 George";(bySupplier[s]=bySupplier[s]||[]).push(o.branch+": "+i.q+" x "+i.name)}));
+ const sageSub=submitted.filter(o=>orderTypeOf(o)==="sage");
+ const whSub=submitted.filter(o=>orderTypeOf(o)==="warehouse");
+ const purSub=submitted.filter(o=>orderTypeOf(o)==="warehouse-purchase");
+ const sageLines=sageSub.flatMap(o=>o.items.map(i=>o.branch+": "+i.q+" x "+i.name));
+ const whLines=whSub.flatMap(o=>o.items.map(i=>o.branch+": "+i.q+" x "+i.name));
+ const whOwed=BRANCHES.map(b=>{
+  const os=d.orders.filter(o=>orderTypeOf(o)==="warehouse"&&o.branch===b&&o.status!=="draft"&&paymentOf(o)==="unpaid");
+  const ts=d.transfers.filter(t=>t.from===WAREHOUSE&&t.to===b&&paymentOf(t)==="unpaid");
+  const tot=[...os,...ts].reduce((a,x)=>{const v=transferTotals(x);a.lbp+=v.lbp;a.usd+=v.usd;return a},{lbp:0,usd:0});
+  return{b:b,n:os.length+ts.length,tot:tot}});
  const att={};BRANCHES.forEach(b=>att[b]=attRows(d,b));
  const inNow=BRANCHES.reduce((n,b)=>n+att[b].filter(r=>r.status==="in").length,0);
  const scheduled=BRANCHES.reduce((n,b)=>n+att[b].filter(r=>r.sched).length,0);
@@ -2102,8 +2383,10 @@ function renderDashboard(){
     :'<p class="small">Ma fi schedule wala clock el yom.</p>')+"</div>"}).join("");
  const sumHtml=BRANCHES.map(b=>{
   const ord=d.orders.filter(o=>o.branch===b);
-  const wait=ord.filter(o=>o.status==="submitted").length;
-  const draft=ord.filter(o=>o.status==="draft").length;
+  const waitS=ord.filter(o=>o.status==="submitted"&&orderTypeOf(o)==="sage").length;
+  const waitW=ord.filter(o=>o.status==="submitted"&&orderTypeOf(o)==="warehouse").length;
+  const draftS=ord.filter(o=>o.status==="draft"&&orderTypeOf(o)==="sage").length;
+  const draftW=ord.filter(o=>o.status==="draft"&&orderTypeOf(o)==="warehouse").length;
   const rec=ord.filter(o=>o.status==="received"&&o.receivedAt===today()).length;
   const jard=d.inventory.filter(x=>x.branch===b&&x.date===today());
   const jardSub=jard.filter(x=>x.status==="submitted");
@@ -2112,7 +2395,8 @@ function renderDashboard(){
   const closing=d.closings.filter(c=>c.branch===b&&c.date===today()&&c.status==="submitted").slice(-1)[0];
   const unpaidTr=d.transfers.filter(t=>t.to===b&&paymentOf(t)==="unpaid");
   const unpaidTot=unpaidTr.reduce((a,t)=>{const x=transferTotals(t);a.lbp+=x.lbp;a.usd+=x.usd;return a},{lbp:0,usd:0});
-  return"<p><b>"+b+'</b><br><span class="small">Orders: '+wait+" waiting receiving · "+draft+" draft · "+rec+" received el yom<br>"+
+  return"<p><b>"+b+'</b><br><span class="small">SAGE & SAVVY: '+waitS+" waiting · "+draftS+" draft<br>"+
+   "Warehouse: "+waitW+" waiting · "+draftW+" draft · "+rec+" received el yom<br>"+
    "Jard el yom: "+(jardSub.length?jardSub.map(x=>esc(x.type)+" submitted").join(", "):"ba3d ma nba3at")+
    (jard.some(x=>x.status==="draft")?" · draft mawjoud":"")+"<br>"+
    "Maintenance: "+maint.length+" open"+(urg?" · "+urg+" urgent":"")+"<br>"+
@@ -2123,7 +2407,8 @@ function renderDashboard(){
  '<div class="stats"><div class="stat"><b>'+inNow+"</b><span>In now · all branches</span></div>"+
  '<div class="stat"><b>'+scheduled+"</b><span>Scheduled el yom</span></div>"+
  '<div class="stat"><b>'+ba3d+"</b><span>Ba3d ma ejo</span></div>"+
- '<div class="stat"><b>'+submitted.length+"</b><span>Orders waiting receiving</span></div>"+
+ '<div class="stat"><b>'+sageSub.length+"</b><span>SAGE &amp; SAVVY waiting</span></div>"+
+ '<div class="stat"><b>'+whSub.length+"</b><span>Warehouse waiting</span></div>"+
  '<div class="stat"><b>'+d.maintenance.filter(m=>m.status!=="done"&&m.status!=="draft").length+"</b><span>Maintenance open</span></div>"+
  '<div class="stat"><b>'+d.inventory.filter(x=>x.status==="submitted"&&x.date===today()).length+"</b><span>Jard submitted el yom</span></div></div>"+
  '<div class="card"><h2>Attendance el yom · all branches</h2>'+
@@ -2132,9 +2417,16 @@ function renderDashboard(){
  (alerts.length?'<div class="card"><h2>Alerts</h2>'+alerts.map(a=>'<p class="small">&#9888; '+esc(a)+"</p>").join("")+"</div>":"")+
  '<div class="card"><h2>Orders · Jard · Maintenance · Closing</h2>'+sumHtml+
  '<button class="btn ghost" onclick="renderDashboard()">Refresh dashboard</button></div>'+
- '<div class="card"><h2>George summary · by supplier</h2><pre>'+
-  esc(Object.keys(bySupplier).length?Object.keys(bySupplier).map(s=>s+":\n"+bySupplier[s].join("\n")).join("\n\n"):"Ma fi submitted orders.")+
-  '</pre><button class="btn wa" onclick="wa(document.querySelector(\'#dashBody pre\').textContent)">WhatsApp</button></div>'+
+ '<div class="card"><h2>Warehouse · Kaslik</h2>'+
+  whOwed.map(x=>'<p><b>'+esc(x.b)+' btidfa3 la Warehouse</b><br><span class="small">'+
+   x.n+" unpaid · "+esc(moneyPair(x.tot.lbp,x.tot.usd))+"</span></p>").join("")+
+  '<p><span class="small">Warehouse purchases waiting receiving: '+purSub.length+"</span></p></div>"+
+ '<div class="card"><h2>SAGE &amp; SAVVY summary</h2><pre id="dashSage">'+
+  esc(sageLines.length?"SAGE & SAVVY:\n"+sageLines.join("\n"):"Ma fi submitted SAGE & SAVVY orders.")+
+  '</pre><button class="btn wa" onclick="wa(document.getElementById(\'dashSage\').textContent)">WhatsApp SAGE &amp; SAVVY</button></div>'+
+ '<div class="card"><h2>Warehouse summary</h2><pre id="dashWh">'+
+  esc(whLines.length?"Warehouse:\n"+whLines.join("\n"):"Ma fi submitted Warehouse orders.")+
+  '</pre><button class="btn wa" onclick="wa(document.getElementById(\'dashWh\').textContent)">WhatsApp Warehouse</button></div>'+
  '<div class="card"><h2>Closing w checklists el yom · men el sheets</h2>'+
   (dashError?'<p class="small">'+esc(dashError)+"</p>":"")+
   (dashRemote?BRANCHES.map(b=>{const r=dashRemote.branches[b]||{},c=r.closing;
@@ -2189,10 +2481,16 @@ function demoSeed(kind){ /* staging screenshots/tests only, ?demo= */
  const items=[{name:"Croissant Cheese",cat:"Croissant",supplier:"SAGE & SAVVY",unit:"",q:12,received:null,unitLbp:costOf("Croissant Cheese").lbp,unitUsd:costOf("Croissant Cheese").usd},
   {name:"Tiramisu Original",cat:"Cake + Muffin",supplier:"Supplier: confirm ma3 George",unit:"",q:6,received:null,unitLbp:costOf("Tiramisu Original").lbp,unitUsd:costOf("Tiramisu Original").usd},
   {name:"Full Fat Milk",cat:"Milk + Dairy",supplier:"Supplier: confirm ma3 George",unit:"L",q:24,received:null,unitLbp:0,unitUsd:costOf("Full Fat Milk").usd}];
- d.orders.push({id:1,no:"ORD-104",branch:"Kaslik",status:"submitted",date:today(),who:"George",
-  submittedAt:today(),submittedTime:"09:14",items:items});
- d.orders.push({id:2,no:"ORD-105",branch:"Kaslik",status:"draft",date:today(),who:"George",items:items.slice(0,3)});
- d.transfers.push({id:1,no:"TRF-1001",from:"Kaslik",to:"Dekwaneh",branch:"Kaslik",status:"transit",
+ d.orders.push({id:1,no:"SAGE-104",branch:"Kaslik",status:"submitted",date:today(),who:"George",
+  orderType:"sage",supplier:SAGE,sourceCostCenter:SAGE,destination:"Kaslik",
+  submittedAt:today(),submittedTime:"09:14",items:items.slice(0,1)});
+ d.orders.push({id:3,no:"WH-ORD-105",branch:"Kaslik",status:"submitted",date:today(),who:"George",
+  orderType:"warehouse",supplier:WAREHOUSE,sourceCostCenter:WAREHOUSE,destination:"Kaslik",
+  paymentStatus:"unpaid",submittedAt:today(),submittedTime:"09:20",items:items.slice(1)});
+ d.orders.push({id:2,no:"SAGE-106",branch:"Kaslik",status:"draft",date:today(),who:"George",
+  orderType:"sage",supplier:SAGE,sourceCostCenter:SAGE,destination:"Kaslik",items:items.slice(0,1)});
+ d.transfers.push({id:1,no:"WH-DSP-1001",from:WAREHOUSE,to:"Dekwaneh",branch:"Dekwaneh",status:"transit",
+  sourceCostCenter:WAREHOUSE,destination:"Dekwaneh",orderType:"warehouse-dispatch",
   paymentStatus:"unpaid",paidBy:"",paidAt:"",date:today(),who:"George",items:items});
  d.maintenance.push({id:1,no:"MNT-1001",branch:"Kaslik",status:"open",date:today(),who:"George",area:"Bar",
   equipment:"Espresso machine",issue:"Leak under group head",priority:"urgent",photo:"",photoName:""});
