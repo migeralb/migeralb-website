@@ -580,27 +580,46 @@ function doLogin(){const code=($("loginCode").value||"").trim();
   if(!r.ok){$("loginMsg").textContent=r.error||"Code ghalat.";return}
   setSession(r.user,code);clearCodeFields();toast(r.user.name+" · "+r.user.branch+" · "+r.user.role);show("home")})
  .catch(()=>{$("loginMsg").textContent="Ma fi internet / backend ma wsoul. Jarreb marra tene."})}
-let staffEditId=null;
+let staffEditId=null,staffBranchTab=null,staffDraft=null;
+function staffTab(){return staffBranchTab||branch}
+function captureStaffDraft(){const n=$("st_name");if(!n)return;
+ staffDraft={name:n.value,code:$("st_code")?$("st_code").value:"",role:$("st_role")?$("st_role").value:"staff",
+  active:$("st_active")?$("st_active").checked:true}}
+function restoreStaffDraft(){if(!staffDraft||staffEditId)return;
+ if($("st_name"))$("st_name").value=staffDraft.name||"";
+ if($("st_code"))$("st_code").value=staffDraft.code||"";
+ if($("st_role")&&staffDraft.role)$("st_role").value=staffDraft.role;
+ if($("st_active"))$("st_active").checked=staffDraft.active!==false}
+function setStaffBranchTab(b){captureStaffDraft();staffBranchTab=b;
+ if(BRANCHES.includes(b)){branch=b;localStorage.setItem("mo_branch",b)}
+ renderProfile();restoreStaffDraft()}
+function staffBranchChanged(b){captureStaffDraft();staffBranchTab=b;
+ if(BRANCHES.includes(b)){branch=b;localStorage.setItem("mo_branch",b)}
+ renderProfile();restoreStaffDraft()}
 function staffMgmtHtml(){if(!isAdmin())return "";
- const list=staffList();
- const rows=BRANCHES.concat(["All"]).map(b=>{
-  const g=list.filter(x=>x.branch===b);if(!g.length)return "";
-  return '<h2>'+b+'</h2>'+g.map(x=>'<div class="item"><div class="nm"><b>'+esc(x.name)+
+ const list=staffList(),tab=staffTab();
+ const shown=tab==="All"?BRANCHES.concat(["All"]):[tab];
+ const rows=shown.map(b=>{
+  const g=list.filter(x=>x.branch===b);
+  return '<h2>'+b+'</h2>'+(g.length?g.map(x=>'<div class="item"><div class="nm"><b>'+esc(x.name)+
    '</b><span>'+esc(x.role)+(x.demo?" · DEMO TEST":"")+(x.active?"":" · INACTIVE")+
-   '</span></div><button class="btn ghost" style="width:auto;padding:6px 10px" onclick="editStaff(\''+esc(x.code)+'\')">Edit</button></div>').join("")}).join("");
+   '</span></div><button class="btn ghost" style="width:auto;padding:6px 10px" onclick="editStaff(\''+esc(x.code)+'\')">Edit</button></div>').join("")
+   :'<p class="small">Ma fi staff hon ba3d.</p>')}).join("");
  const e=staffEditId?list.find(x=>String(x.code)===String(staffEditId)):null;
- return '<div class="card"><h2>Staff w codes</h2>'+
- 
+ const formBranch=e?e.branch:(tab==="All"?"All":tab);
+ const tabs='<div class="seg" id="staffBranchSeg">'+BRANCHES.concat(["All"]).map(b=>
+  '<button class="'+(b===tab?"on":"")+'" onclick="setStaffBranchTab(\''+b+'\')">'+b+'</button>').join("")+'</div>';
+ return '<div class="card"><h2>Staff w codes</h2>'+tabs+
  rows+importCard('staff')+
  '<label>Esm el staff</label><input id="st_name" value="'+esc(e?e.name:"")+'" placeholder="Esm el staff">'+
- '<label>Branch</label><select id="st_branch">'+BRANCHES.concat(["All"]).map(b=>'<option '+(e&&e.branch===b?"selected":"")+'>'+b+'</option>').join("")+'</select>'+
+ '<label>Branch</label><select id="st_branch" onchange="staffBranchChanged(this.value)">'+BRANCHES.concat(["All"]).map(b=>'<option '+(formBranch===b?"selected":"")+'>'+b+'</option>').join("")+'</select>'+
  '<label>Role</label><select id="st_role"><option value="staff" '+(e&&e.role==="staff"?"selected":"")+'>Staff</option><option value="admin" '+(e&&e.role==="admin"?"selected":"")+'>Admin</option></select>'+
  '<label>Code (4-8 numbers)</label><div class="codefield"><span class="lock" aria-hidden="true">&#128274;</span><input id="st_code" type="password" inputmode="numeric" autocomplete="off" aria-label="Code" placeholder="'+(e?"Code jdid, aw khallih fadi = nafs el code":"Code")+'">'+eyeBtn("st_code")+'</div>'+
  '<label style="display:flex;gap:8px;align-items:center"><input id="st_active" type="checkbox" style="width:auto" '+(!e||e.active?"checked":"")+'> Active</label>'+
  '<button class="btn green" onclick="saveStaff()">'+(e?"Save staff":"Add staff")+'</button>'+
  (e?'<div class="rowbtns"><button class="btn ghost" onclick="staffEditId=null;renderProfile()">Cancel</button>'+
  '<button class="btn danger" onclick="deleteStaff()">Delete staff</button></div>':"")+'</div>'}
-function editStaff(code){staffEditId=code;renderProfile();window.scrollTo(0,document.body.scrollHeight)}
+function editStaff(code){staffEditId=code;const u=staffList().find(x=>String(x.code)===String(code));if(u)staffBranchTab=u.branch;renderProfile();window.scrollTo(0,document.body.scrollHeight)}
 function saveStaff(){const name=$("st_name").value.trim(),br=$("st_branch").value,ro=$("st_role").value,
  code=$("st_code").value.trim(),active=$("st_active").checked;
  if(!name){alert("7ot esm el staff.");return}
@@ -613,11 +632,11 @@ function saveStaff(){const name=$("st_name").value.trim(),br=$("st_branch").valu
  if(list.some(x=>String(x.code)===finalCode&&x!==old)){alert("Hal code mesta3mal, ekhtar code tene.");return}
  const rec={name:name,branch:br,role:ro,code:finalCode,active:active,demo:STAGING};
  if(STAGING){if(old)list[list.indexOf(old)]=rec;else list.push(rec);saveStaffList(list);
-  staffEditId=null;toast("Staff saved (staging)");renderProfile();return}
+  staffEditId=null;staffDraft=null;toast("Staff saved (staging)");renderProfile();return}
  postPayload({action:"staffSave",code:staffCode(),adminCode:staffCode(),by:who(),
   oldCode:old?old.code:"",staff:rec}).then(r=>{
   if(!r.ok){alert(r.error||"Ma n7afaz");return}
-  staffEditId=null;toast("Staff saved 3al sheet");refreshStaffFromBackend()})
+  staffEditId=null;staffDraft=null;toast("Staff saved 3al sheet");refreshStaffFromBackend()})
  .catch(()=>alert("Ma fi internet, ma n7afaz."))}
 function deleteStaff(){if(!confirm("Temsa7 hal staff?"))return;
  if(STAGING){saveStaffList(staffList().filter(x=>String(x.code)!==String(staffEditId)));
@@ -639,8 +658,11 @@ function show(v){if(!session)v="login";
  ["home","orders","scan","inventory","profile"].forEach(n=>$("nav-"+n).classList.toggle("on",NAVMAP[v]===n));
  window.scrollTo(0,0);renderAll()}
 function setBranch(b){if(session&&!isAdmin()&&b!==session.branch){toast("Branch-ak "+session.branch+" bass");return}
+ if(typeof captureStaffDraft==="function")captureStaffDraft();
+ if(typeof staffBranchTab!=="undefined")staffBranchTab=b;
  saveOrderDraft(false);saveClosingDraft(false);branch=b;localStorage.setItem("mo_branch",b);
- clockManual=false;loadOrderDraft();renderAll()}
+ clockManual=false;loadOrderDraft();renderAll();
+ if(view==="profile"&&typeof restoreStaffDraft==="function")restoreStaffDraft()}
 function branchSeg(el,fn){const bs=(session&&!isAdmin())?[session.branch]:BRANCHES;
  $(el).innerHTML=bs.map(b=>'<button class="'+(b===branch?"on":"")+
  '" onclick="'+fn+"('"+b+"')\">"+b+"</button>").join("")}
