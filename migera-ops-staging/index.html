@@ -38,7 +38,10 @@ input:focus,select:focus,textarea:focus{outline:2px solid var(--orange);border-c
 .seg button{flex:1;border:0;padding:11px 2px;border-radius:999px;background:transparent;font-weight:800;color:var(--mut);cursor:pointer;font-size:14px;min-height:44px;position:relative}
 .seg button.on{background:var(--green);color:#fff}
 .seg.orange button.on{background:var(--orange)}
-.tabs{display:flex;gap:8px;overflow-x:auto;overflow-y:visible;padding:12px 6px 10px;margin:-6px -2px 0;scrollbar-width:none}
+.tabs{display:flex;flex-wrap:wrap;gap:8px;overflow:visible;padding:12px 6px 10px;margin:-6px -2px 0}
+#orderTabs{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));overflow:visible;padding:14px 4px 12px}
+#orderTabs button{width:100%;white-space:normal;line-height:1.2;padding:10px 22px}
+@media(max-width:640px){#orderTabs{grid-template-columns:1fr 1fr}}
 .tabs button{white-space:nowrap;border:1.5px solid var(--beige);background:#fff;color:var(--ink);border-radius:999px;padding:10px 16px;font-weight:800;cursor:pointer;min-height:44px;position:relative}
 .tabs button.on{background:var(--orange);border-color:var(--orange);color:#fff}
 .badge{position:absolute;top:-9px;right:-6px;z-index:20;background:var(--red);color:#fff;border:2px solid var(--cream);border-radius:999px;min-width:24px;height:24px;font-size:13px;line-height:1;font-weight:900;display:inline-flex;align-items:center;justify-content:center;padding:0 7px;box-shadow:0 2px 6px rgba(0,0,0,.18);pointer-events:none}
@@ -395,7 +398,18 @@ function catsForOrderType(t){const cats=[...new Set(itemsForOrderType(t).map(i=>
  if(t!=="sage")cats.sort((a,b)=>{const ra=WH_CAT_ORDER.indexOf(a),rb=WH_CAT_ORDER.indexOf(b);
   return (ra<0?99:ra)-(rb<0?99:rb)});
  return["",...cats]}
-function orderPayable(o){const t=orderTypeOf(o);return t==="warehouse"||t==="warehouse-purchase"}
+function transferKind(t){if(!t)return"warehouse-dispatch";if(t.orderType)return t.orderType;
+ return t.from===WAREHOUSE?"warehouse-dispatch":"branch-transfer"}
+function transferKindLabel(t){return transferKind(t)==="branch-transfer"?"Branch transfer":"Warehouse dispatch"}
+function isBranchTransfer(t){return transferKind(t)==="branch-transfer"}
+function dispatchedOf(x){return Number(x&&x.dispatched)||0}
+function remainingDispatch(x){return Math.max(0,(Number(x.q)||0)-dispatchedOf(x))}
+function orderDispatchState(o){if(orderTypeOf(o)!=="warehouse")return o.status;
+ if(o.status==="dispatched")return"dispatched";
+ if(o.status!=="submitted")return o.status;
+ return o.items.some(x=>dispatchedOf(x)>0)?"partial-dispatch":"waiting-dispatch"}
+function orderPayable(o){const t=orderTypeOf(o);
+ return t==="warehouse-purchase"||(t==="warehouse"&&o.status==="received")}
 function orderTotals(o){return transferTotals(o)}
 const CHECKS={
  opening:[["El machine jehze w naddafe","Espresso machine, grinder, steam"],
@@ -441,7 +455,7 @@ function buildReceivingPayload(o,by,date){const base={action:"receiving",branch:
  ref:"RCV-"+o.no,orderRef:o.no,items:o.items.map(x=>({item:x.name,received:x.received,
   unitLbp:priceOf(x).lbp,unitUsd:priceOf(x).usd}))};
  if(o.from&&o.to){const tot=transferTotals(Object.assign({},o,{status:"received"}));
-  base.from=o.from;base.to=o.to;base.orderType="warehouse-dispatch";
+  base.from=o.from;base.to=o.to;base.orderType=transferKind(o);base.linkedOrderRef=o.orderRef||"";
   base.sourceCostCenter=o.from;base.destination=o.to;
   base.paymentStatus=paymentOf(o);base.totalLbp=tot.lbp;base.totalUsd=tot.usd}
  else{const tot=orderTotals(Object.assign({},o,{status:"received"}));
@@ -451,14 +465,14 @@ function buildReceivingPayload(o,by,date){const base={action:"receiving",branch:
  return base}
 function buildTransferPayload(t){const tot=transferTotals(t);
  return{action:"transfer",branch:(t.from===WAREHOUSE?t.to:(t.from||"Kaslik")),
- from:t.from||WAREHOUSE,to:t.to,date:t.date,orderType:"warehouse-dispatch",
+ from:t.from||WAREHOUSE,to:t.to,date:t.date,orderType:transferKind(t),orderRef:t.orderRef||"",
  sourceCostCenter:t.from||WAREHOUSE,destination:t.to,
  by:t.who,ref:t.no,paymentStatus:paymentOf(t),totalLbp:tot.lbp,totalUsd:tot.usd,
  items:t.items.map(i=>({item:i.name,qty:i.q,unitLbp:priceOf(i).lbp,unitUsd:priceOf(i).usd,
   lineLbp:lineTotals(i).lbp,lineUsd:lineTotals(i).usd}))}}
 function buildTransferPaymentPayload(t){const tot=transferTotals(t);return{action:"transferPayment",
  branch:(t.from===WAREHOUSE?t.to:(t.from||"Kaslik")),from:t.from||WAREHOUSE,to:t.to,
- orderType:"warehouse-dispatch",sourceCostCenter:t.from||WAREHOUSE,destination:t.to,
+ orderType:transferKind(t),orderRef:t.orderRef||"",sourceCostCenter:t.from||WAREHOUSE,destination:t.to,
  date:today(),by:who(),ref:t.no,
  paymentStatus:paymentOf(t),paidBy:t.paidBy||"",paidAt:t.paidAt||"",totalLbp:tot.lbp,totalUsd:tot.usd}}
 function buildChecklistPayload(branch,date,type,by,tasks,note){return{action:"checklist",branch:branch,date:date,
@@ -508,6 +522,7 @@ if(session&&["elie","elias","george","michel"].includes(String(session.name||"")
 let role=session?session.role:"staff";
 let view="home",orderTab="sage",orderType="sage",histFilter="all",invType="weekly",invCat="",maintTab="open",checkType="opening",homeArrange=false;
 let cat="",tCat="",tSearchVal="",tTo="Dekwaneh",qty={},tQty={},wQty={},wCat="",wSearchVal="",waste=[],wasteCat="Food",noWaste=false;
+let bQty={},bCat="",bSearchVal="",bFrom="",bTo="";
 let tImportText="",tImportRows=[],tOcrStatus="",tOcrThumb="",tOcrBusy=false;
 let clockPos=null,clockMock=null,clockLocStatus="idle",clockLocMsg="",clockAccuracy=null,clockManual=false,schedDate=null,editSchedId=null,detailOrderId=null,detailMaintId=null,maintDraft=null,dashRemote=null,dashError="";
 
@@ -761,8 +776,10 @@ function branchSeg(el,fn){const bs=(session&&!isAdmin())?[session.branch]:BRANCH
  $(el).innerHTML=bs.map(b=>'<button class="'+(b===branch?"on":"")+
  '" onclick="'+fn+"('"+b+"')\">"+b+"</button>").join("")}
 function receivingWaiting(){const d=db();
- return d.orders.filter(o=>o.branch===branch&&o.status==="submitted").length+
+ return d.orders.filter(o=>o.branch===branch&&o.status==="submitted"&&orderTypeOf(o)!=="warehouse").length+
         d.transfers.filter(t=>t.to===branch&&t.status==="transit").length}
+function dispatchWaiting(){return db().orders.filter(o=>orderTypeOf(o)==="warehouse"&&o.status==="submitted").length}
+function branchTransferWaiting(){return db().transfers.filter(t=>isBranchTransfer(t)&&t.to===branch&&t.status==="transit").length}
 function maintOpen(){return db().maintenance.filter(m=>m.branch===branch&&m.status!=="done"&&m.status!=="draft").length}
 function renderBadges(){const r=receivingWaiting(),b=$("navOrdersBadge");
  b.textContent=r;b.classList.toggle("hidden",!r);
@@ -852,6 +869,7 @@ function renderNotif(){$("notifMeta").textContent=identityLine()+" · "+today();
  const rows=[];
  REMINDERS.filter(r=>remDue(r)).forEach(r=>rows.push([r.title,"Due "+remTimes()[r.id],"openReminder('"+r.id+"')"]));
  if(receivingWaiting())rows.push(["Receiving waiting",receivingWaiting()+" order / transfer","orderTab='receiving';show('orders')"]);
+ if(isAdmin()&&dispatchWaiting())rows.push(["Waiting dispatch",dispatchWaiting()+" Warehouse order","orderTab='dispatch';show('orders')"]);
  db().maintenance.filter(m=>m.branch===branch&&m.status!=="done"&&m.status!=="draft"&&m.priority==="urgent")
   .forEach(m=>rows.push(["Urgent: "+m.equipment,m.issue,"openMaint("+m.id+")"]));
  if(queue().length)rows.push([queue().length+" waiting",STAGING?"Staging queue":"Offline queue","show('profile')"]);
@@ -912,9 +930,9 @@ function submitOrder(){const o=saveOrderDraft(false);if(!o){alert("7ot quantity 
  const d=db(),x=d.orders.find(y=>y.id===o.id);
  if(x.items.some(i=>itemOrderType(i.name)!==orderTypeOf(x))){alert("El order ma byekhtelit. SAGE & SAVVY la7al, Warehouse la7al.");return}
  x.status="submitted";x.submittedAt=today();x.submittedTime=nowTime();
- if(orderTypeOf(x)==="warehouse")x.paymentStatus=x.paymentStatus||"unpaid";
- saveDb(d);qty={};toast(orderTypeLabel(orderTypeOf(x))+" submitted bel system");
- sync(buildOrderPayload(x));orderTab="history";renderAll()}
+ if(orderTypeOf(x)==="warehouse"){x.items.forEach(i=>{if(i.dispatched==null)i.dispatched=0});x.paymentStatus=""}
+ saveDb(d);qty={};toast(orderTypeOf(x)==="warehouse"?"Warehouse order · Waiting dispatch":orderTypeLabel(orderTypeOf(x))+" submitted bel system");
+ sync(buildOrderPayload(x));orderTab=orderTypeOf(x)==="warehouse"?"receiving":"history";renderAll()}
 function orderTextOf(o){const t=orderTypeOf(o);
  return orderTypeLabel(t)+" order "+o.no+"\nFrom: "+orderSourceOf(o)+
  "\nLa: "+orderDestOf(o)+"\nDate: "+(o.date||today())+"\nOrdered by: "+(o.who||"")+"\n\n"+
@@ -923,11 +941,12 @@ function orderTextOf(o){const t=orderTypeOf(o);
  "\n\nTotal: "+o.items.filter(x=>t==="sage"?isSageItem(x.name):!isSageItem(x.name)).length+" items, "+o.items.filter(x=>t==="sage"?isSageItem(x.name):!isSageItem(x.name)).reduce((s,x)=>s+x.q,0)+" quantity"+
  (isAdmin()?"\n"+totalsText(o.items):"")+
  (orderPayable(o)?"\n"+paymentLineText(o):"")}
-function transferTextOf(t){return"Transfer "+t.no+"\n"+t.from+" la "+t.to+"\nDate: "+t.date+"\nBy: "+(t.who||"")+"\n\n"+
- t.items.filter(x=>!isSageItem(x.name)).map(x=>transferLineText(x)).join("\n")+"\n\nGrand total: "+transferTotalText(t)+"\n"+paymentLineText(t)}
+function transferTextOf(t){const items=isBranchTransfer(t)?t.items:t.items.filter(x=>!isSageItem(x.name));
+ return transferKindLabel(t)+" "+t.no+(t.orderRef?"\nOrder: "+t.orderRef:"")+"\n"+t.from+" la "+t.to+"\nDate: "+t.date+"\nBy: "+(t.who||"")+"\n\n"+
+ items.map(x=>transferLineText(x)).join("\n")+"\n\nGrand total: "+transferTotalText(t)+"\n"+paymentLineText(t)}
 function receivingTextOf(o){const far2=o.items.filter(x=>x.received!=null&&x.received!==x.q);
  const isT=!!(o.from&&o.to);
- const head=isT?"Receiving Warehouse dispatch "+o.no+"\n"+o.from+" la "+o.to
+ const head=isT?"Receiving "+transferKindLabel(o)+" "+o.no+(o.orderRef?"\nOrder: "+o.orderRef:"")+"\n"+o.from+" la "+o.to
   :"Receiving "+orderTypeLabel(orderTypeOf(o))+" "+o.no+"\n"+orderSourceOf(o)+" la "+orderDestOf(o);
  const priced=isT||orderPayable(o);
  const lines=priced?o.items.map(x=>(x.received==null?"-":x.received)+" / "+x.q+" x "+x.name+" @ "+unitPriceText(x)+" = "+lineTotalText(x,payableQty(o,x))).join("\n")
@@ -959,23 +978,27 @@ function tbump(n,d){if(isSageItem(n)){alert("SAGE & SAVVY ma byerou7 Warehouse d
  tQty[n]=Math.max(0,(tQty[n]||0)+d);renderTransferItems()}
 function wbump(n,d){if(isSageItem(n)){alert("SAGE & SAVVY ma byefout Warehouse.");return}
  wQty[n]=Math.max(0,(wQty[n]||0)+d);renderWarehouseStock()}
+function bbump(n,d){bQty[n]=Math.max(0,(bQty[n]||0)+d);renderBranchTransferItems()}
 function cats(){return["",...new Set(ITEMS.map(i=>i.cat))]}
 function toggleCode(id,btn){const el=$(id);if(!el||el.disabled)return;const showIt=el.type==="password";el.type=showIt?"text":"password";btn.classList.toggle("on",showIt);btn.setAttribute("aria-label",showIt?"Hide code":"Show code");btn.setAttribute("aria-pressed",showIt?"true":"false");btn.innerHTML=showIt?"&#128584;":"&#128065;";el.focus()}
 function eyeBtn(id){return '<button type="button" class="eye" aria-label="Show code" aria-pressed="false" onclick="toggleCode(\''+id+'\',this)">&#128065;</button>'}
 function renderOrders(){$("ordersMeta").textContent=identityLine()+" · "+today();
  if(orderTab==="new"||orderTab==="transfer")orderTab=orderTab==="new"?orderType:"dispatch";
  const tabs=[["sage","SAGE & SAVVY"],["warehouse","Warehouse"],["receiving","Receiving"],
-  ["history","History"],["dispatch","Warehouse dispatch"]];
+  ["branch-transfer","Branch transfer"],["dispatch","Warehouse dispatch"],["history","History"]];
  if(isAdmin())tabs.push(["stock","Warehouse stock"]);
  $("orderTabs").innerHTML=tabs.map(t=>{
   const act=(t[0]==="sage"||t[0]==="warehouse")?"switchOrderType('"+t[0]+"')"
    :"orderTab='"+t[0]+"';renderAll()";
   return '<button class="'+(orderTab===t[0]?"on":"")+'" onclick="'+act+'">'+
-  t[1]+(t[0]==="receiving"&&receivingWaiting()?'<span class="badge">'+receivingWaiting()+"</span>":"")+"</button>"}).join("");
+  t[1]+(t[0]==="receiving"&&receivingWaiting()?'<span class="badge">'+receivingWaiting()+"</span>":"")+
+  (t[0]==="dispatch"&&dispatchWaiting()?'<span class="badge">'+dispatchWaiting()+"</span>":"")+
+  (t[0]==="branch-transfer"&&branchTransferWaiting()?'<span class="badge">'+branchTransferWaiting()+"</span>":"")+"</button>"}).join("");
  if(orderTab==="sage"||orderTab==="warehouse"){orderType=orderTab;renderOrderNew()}
  else if(orderTab==="receiving")renderReceiving();
  else if(orderTab==="history")renderOrderHistory();
  else if(orderTab==="stock"&&isAdmin())renderWarehouseStock();
+ else if(orderTab==="branch-transfer")renderBranchTransfer();
  else renderTransfer()}
 function renderOrderNew(){const o=draftOf(db(),branch,orderType);
  const label=orderTypeLabel(orderType);
@@ -1003,9 +1026,10 @@ function renderOrderPreview(){const el=$("orderPreview");if(!el)return;
  if(!items.length){el.textContent="Ma fi shi ba3d.";return}
  el.textContent=orderTypeLabel(orderType)+" · "+branch+"\n"+
   items.map(x=>x.q+" x "+x.name).join("\n")+"\n\n"+totalsText(items)+
-  (orderType==="warehouse"?"\nPayment: UNPAID\n"+branch+" btidfa3 la Warehouse":"")}
+  (orderType==="warehouse"?"\nWaiting dispatch":"")}
 function statusPill(s){const map={draft:"Draft · editable",submitted:"Submitted · locked",received:"Received",
- transit:"In transit",open:"Open",inprogress:"In progress",done:"Done"};
+ transit:"In transit",open:"Open",inprogress:"In progress",done:"Done",
+ "waiting-dispatch":"Waiting dispatch","partial-dispatch":"Partial dispatch · waiting","dispatched":"Dispatched"};
  const cls=s==="received"||s==="done"?"green":s==="draft"?"":"lock";
  return'<span class="pill '+cls+'">'+(map[s]||s)+"</span>"}
 function orderBox(o){const t=orderTypeOf(o);
@@ -1013,12 +1037,12 @@ function orderBox(o){const t=orderTypeOf(o);
  esc(orderTypeLabel(t))+" · "+esc(o.no)+" · "+esc(orderDestOf(o))+"</b><small>"+esc(o.date||"")+" · "+
  o.items.length+" items · "+esc(o.who||"")+
  (orderPayable(o)?" · "+esc(transferTotalText(o)):"")+"</small></span>"+
- statusPill(o.status)+(orderPayable(o)?" "+paymentPill(o):"")+"</button>"}
+ statusPill(orderDispatchState(o))+(orderPayable(o)?" "+paymentPill(o):"")+"</button>"}
 function renderOrderHistory(){const d=db();
  const all=d.orders.filter(o=>(isAdmin()||o.branch===branch)).slice().reverse();
  const tr=d.transfers.filter(t=>isAdmin()||t.to===branch||t.from===branch).slice().reverse();
  const chips=[["all","Kel shi"],["sage","SAGE & SAVVY"],["warehouse","Warehouse"],
-  ["warehouse-purchase","Warehouse purchase"],["dispatch","Warehouse dispatch"]];
+  ["warehouse-purchase","Warehouse purchase"],["dispatch","Warehouse dispatch"],["branch-transfer","Branch transfer"]];
  let h='<div class="tabs">'+chips.filter(c=>c[0]!=="warehouse-purchase"||isAdmin())
   .map(c=>'<button class="'+(histFilter===c[0]?"on":"")+'" onclick="histFilter=\''+c[0]+'\';renderOrders()">'+c[1]+"</button>").join("")+"</div>";
  const section=(title,list)=>list.length?'<h2 class="invcat">'+esc(title)+"</h2>"+list.map(orderBox).join(""):"";
@@ -1030,7 +1054,17 @@ function renderOrderHistory(){const d=db();
   h+=section("Warehouse purchase",all.filter(o=>orderTypeOf(o)==="warehouse-purchase"));
  if(histFilter==="all")
   h+=section("Order (old)",all.filter(o=>orderTypeOf(o)==="mixed-old"));
- if(histFilter==="all"||histFilter==="dispatch")
+ const trBox=t=>'<button class="mrow" onclick="openTransfer('+t.id+')"><span class="ic">&#8646;</span><span style="flex:1"><b>'+
+   esc(transferKindLabel(t))+" · "+esc(t.no)+" · "+esc(t.from)+" la "+esc(t.to)+"</b><small>"+esc(t.date)+" · "+t.items.length+" items · "+
+   esc(transferTotalText(t))+" · "+esc(t.to)+" btidfa3 la "+esc(t.from)+(t.orderRef?" · Order "+esc(t.orderRef):"")+"</small></span>"+
+   statusPill(t.status)+" "+paymentPill(t)+"</button>";
+ if(histFilter==="all"||histFilter==="dispatch"){
+  const list=tr.filter(t=>!isBranchTransfer(t));
+  h+=list.length?'<h2 class="invcat">Warehouse dispatch</h2>'+list.map(trBox).join(""):""}
+ if(histFilter==="all"||histFilter==="branch-transfer"){
+  const list=tr.filter(isBranchTransfer);
+  h+=list.length?'<h2 class="invcat">Branch transfer</h2>'+list.map(trBox).join(""):""}
+ if(false)
   h+=tr.length?'<h2 class="invcat">Warehouse dispatch</h2>'+tr.map(t=>
    '<button class="mrow" onclick="openTransfer('+t.id+')"><span class="ic">&#8646;</span><span style="flex:1"><b>'+
    esc(t.no)+" · "+esc(t.from)+" la "+esc(t.to)+"</b><small>"+esc(t.date)+" · "+t.items.length+" items · "+
@@ -1045,17 +1079,21 @@ function renderOrderDetail(){const d=db();let o=null,isT=false;
  else o=d.orders.find(x=>x.id===detailOrderId);
  if(!o){$("orderDetailBody").innerHTML='<div class="card empty"><b>Ma la2ayna el order</b></div>';return}
  const priced=isT||orderPayable(o);
- $("orderDetailBody").innerHTML="<h1>"+(isT?"Warehouse dispatch ":esc(orderTypeLabel(orderTypeOf(o)))+" order ")+esc(o.no)+
+ $("orderDetailBody").innerHTML="<h1>"+(isT?esc(transferKindLabel(o))+" ":esc(orderTypeLabel(orderTypeOf(o)))+" order ")+esc(o.no)+
   '</h1><p class="sub">'+esc(isT?o.from+" la "+o.to:orderSourceOf(o)+" la "+orderDestOf(o))+
-  " · "+esc(o.date||"")+"</p>"+statusPill(o.status)+(priced?" "+paymentPill(o):"")+
+  " · "+esc(o.date||"")+(isT&&o.orderRef?" · Order "+esc(o.orderRef):"")+"</p>"+statusPill(isT?o.status:orderDispatchState(o))+(priced?" "+paymentPill(o):"")+
   '<div class="card"><b>'+esc(isT?o.from:orderSourceOf(o))+"</b>"+
   o.items.map(x=>'<div class="item"><div class="nm"><b>'+esc(x.name)+
-   "</b><span>"+esc(x.cat||"")+(priced?" · @ "+esc(unitPriceText(x)):"")+(x.received!=null?" · received "+x.received:"")+
+   "</b><span>"+esc(x.cat||"")+(priced?" · @ "+esc(unitPriceText(x)):"")+
+   (!isT&&orderTypeOf(o)==="warehouse"&&o.status!=="draft"?" · dispatched "+dispatchedOf(x)+" / "+x.q:"")+
+   (x.received!=null?" · received "+x.received:"")+
    '</span></div><b>'+(priced?x.q+" = "+esc(lineTotalText(x,payableQty(o,x))):x.q)+"</b></div>").join("")+
   (priced?'<p><b>Grand total: '+esc(transferTotalText(o))+"</b>"+(o.status==="received"?' <span class="small">(3al received quantity)</span>':"")+"</p>":"")+
   '<p class="small">'+(o.submittedAt?"Submitted "+esc(o.submittedAt)+(o.submittedTime?" "+esc(o.submittedTime):"")+" · ":"")+esc(o.who||"")+"</p></div>"+
   (priced?paymentCardHtml(o,isT):"")+
-  (o.status==="submitted"||o.status==="transit"?'<button class="btn green" onclick="orderTab=\'receiving\';show(\'orders\')">Receiving</button>':"")+
+  (!isT&&orderTypeOf(o)==="warehouse"&&o.status==="submitted"
+   ?'<button class="btn green" onclick="orderTab=\'dispatch\';show(\'orders\')">Waiting dispatch</button>'
+   :(o.status==="submitted"||o.status==="transit"?'<button class="btn green" onclick="orderTab=\'receiving\';show(\'orders\')">Receiving</button>':""))+
   (!isT&&o.status!=="draft"?'<button class="btn ghost" onclick="repeatOrder('+o.id+')">Repeat ka draft jdid</button>':"")+
   histBtns("copyOrderText("+o.id+","+(isT?1:0)+")","waOrderText("+o.id+","+(isT?1:0)+")")+
   (isAdmin()&&o.status!=="draft"?'<button class="btn ghost" onclick="adminCorrectOrder()">Admin correction</button>':"")+
@@ -1083,27 +1121,33 @@ function recvOrderCard(o){const t=orderTypeOf(o),priced=orderPayable(o);
   (priced&&isAdmin()&&paymentOf(o)==="unpaid"
    ?'<button class="btn ghost" onclick="markOrderPaid('+o.id+',1)">Mark paid</button>':"")+"</div>"}
 function renderReceiving(){const d=db();let h="";
- const waiting=d.orders.filter(o=>o.status==="submitted"&&
+ const waiting=d.orders.filter(o=>o.status==="submitted"&&orderTypeOf(o)!=="warehouse"&&
   (o.branch===branch||(isAdmin()&&orderTypeOf(o)==="warehouse-purchase")));
  const sage=waiting.filter(o=>orderTypeOf(o)==="sage");
- const wh=waiting.filter(o=>orderTypeOf(o)==="warehouse");
+ const wh=d.orders.filter(o=>o.status==="submitted"&&orderTypeOf(o)==="warehouse"&&o.branch===branch);
  const pur=waiting.filter(o=>orderTypeOf(o)==="warehouse-purchase");
  const old=waiting.filter(o=>orderTypeOf(o)==="mixed-old");
  if(sage.length)h+='<h2 class="invcat">SAGE &amp; SAVVY</h2>'+sage.map(recvOrderCard).join("");
- if(wh.length)h+='<h2 class="invcat">Warehouse</h2>'+wh.map(recvOrderCard).join("");
+ if(wh.length)h+='<h2 class="invcat">Warehouse · Waiting dispatch</h2>'+wh.map(o=>
+  '<div class="card"><b>Warehouse · '+esc(o.no)+" · Warehouse la "+esc(o.branch)+"</b> "+statusPill(orderDispatchState(o))+
+  '<p class="small">'+esc(o.date||"")+" · "+esc(o.who||"")+"</p>"+
+  o.items.map(x=>'<p class="small">'+esc(x.name)+" · ordered "+x.q+" · dispatched "+dispatchedOf(x)+
+   " · waiting "+remainingDispatch(x)+"</p>").join("")+"</div>").join("");
  if(pur.length)h+='<h2 class="invcat">Warehouse purchase</h2>'+pur.map(recvOrderCard).join("");
  if(old.length)h+='<h2 class="invcat">Order (old)</h2>'+old.map(recvOrderCard).join("");
  const transit=d.transfers.filter(t=>t.to===branch&&t.status==="transit");
- if(transit.length)h+='<h2 class="invcat">Warehouse dispatch</h2>';
- transit.forEach(t=>{
-  h+='<div class="card"><b>'+esc(t.no)+" · "+esc(t.from)+" la "+esc(t.to)+"</b> "+statusPill(t.status)+" "+paymentPill(t)+
+ const transitCard=t=>{
+  return '<div class="card"><b>'+esc(transferKindLabel(t))+" · "+esc(t.no)+(t.orderRef?" · Order "+esc(t.orderRef):"")+" · "+esc(t.from)+" la "+esc(t.to)+"</b> "+statusPill(t.status)+" "+paymentPill(t)+
    '<p class="small">'+esc(t.date)+"</p>"+
    t.items.map(x=>'<p class="small">'+esc(transferLineText(x))+"</p>").join("")+
    '<p><b>Grand total: '+esc(transferTotalText(t))+"</b><br><span class=\"small\">"+esc(t.to)+" btidfa3 la "+esc(t.from)+
    " · el total el neha2e 3al received quantity</span></p>"+
    recvForm("t",t.id,t.items)+importCard("recv:t:"+t.id)+
    '<button class="btn green" onclick="confirmRecv(\'t\','+t.id+')">Confirm receiving</button>'+
-   (isAdmin()&&paymentOf(t)==="unpaid"?'<button class="btn ghost" onclick="markTransferPaid('+t.id+',1)">Mark paid</button>':"")+"</div>"});
+   (isAdmin()&&paymentOf(t)==="unpaid"?'<button class="btn ghost" onclick="markTransferPaid('+t.id+',1)">Mark paid</button>':"")+"</div>"};
+ const whTransit=transit.filter(t=>!isBranchTransfer(t)),brTransit=transit.filter(isBranchTransfer);
+ if(whTransit.length)h+='<h2 class="invcat">Warehouse dispatch · Receiving</h2>'+whTransit.map(transitCard).join("");
+ if(brTransit.length)h+='<h2 class="invcat">Branch transfer · Receiving</h2>'+brTransit.map(transitCard).join("");
  const unpaidOrders=d.orders.filter(o=>orderPayable(o)&&o.status==="received"&&
    paymentOf(o)==="unpaid"&&(o.branch===branch||isAdmin()));
  if(unpaidOrders.length)h+='<h2 class="invcat">Received · unpaid</h2>';
@@ -1116,7 +1160,7 @@ function renderReceiving(){const d=db();let h="";
    (isAdmin()?'<button class="btn green" onclick="markOrderPaid('+o.id+',1)">Mark paid</button>':"")+"</div>"});
  const unpaidTr=d.transfers.filter(t=>t.to===branch&&t.status==="received"&&paymentOf(t)==="unpaid");
  unpaidTr.forEach(t=>{
-  h+='<div class="card"><b>'+esc(t.no)+" · "+esc(t.from)+" la "+esc(t.to)+"</b> "+statusPill(t.status)+" "+paymentPill(t)+
+  h+='<div class="card"><b>'+esc(transferKindLabel(t))+" · "+esc(t.no)+" · "+esc(t.from)+" la "+esc(t.to)+"</b> "+statusPill(t.status)+" "+paymentPill(t)+
    '<p><b>'+esc(t.to)+" btidfa3 la "+esc(t.from)+": "+esc(transferTotalText(t))+"</b></p>"+
    t.items.map(x=>'<p class="small">'+esc(transferLineText(x,payableQty(t,x)))+"</p>").join("")+
    histBtns("copyOrderText("+t.id+",1)","waOrderText("+t.id+",1)")+
@@ -1124,6 +1168,7 @@ function renderReceiving(){const d=db();let h="";
  $("orderTabBody").innerHTML=h||'<div class="card empty"><div class="big">&#10003;</div><b>Ma fi shi la el receiving</b></div>'}
 function confirmRecv(kind,id){const d=db();
  const o=kind==="o"?d.orders.find(x=>x.id===id):d.transfers.find(x=>x.id===id);if(!o)return;
+ if(kind==="o"&&orderTypeOf(o)==="warehouse"&&o.status==="submitted"){alert("Waiting dispatch.");return}
  o.items.forEach((x,i)=>{x.received=parseFloat($("recv-"+kind+"-"+id+"-"+i).value)||0});
  o.status="received";o.receivedAt=today();saveDb(d);toast("Receiving confirmed");
  sync(buildReceivingPayload(o,who(),today()));orderTab="history";renderAll()}
@@ -1198,8 +1243,68 @@ function importPreviewHtml(){
   '<div><label>Qty</label><input type="number" inputmode="decimal" min="0" step="any" value="'+r.q+'" onchange="setImportRow('+i+',\'q\',this.value)"></div>'+
   '<button class="del" aria-label="Delete row" onclick="deleteImportRow('+i+')">&times;</button></div>').join("")+
  '<button class="btn green" onclick="confirmTransferImport()">Confirm w zid 3al transfer</button></div>'}
+function waitingDispatchHtml(){const list=db().orders.filter(o=>orderTypeOf(o)==="warehouse"&&o.status==="submitted").slice().reverse();
+ if(!list.length)return '<div class="card empty"><div class="big">&#10003;</div><b>Ma fi Waiting dispatch</b></div>';
+ return '<h2 class="invcat">Waiting dispatch</h2>'+list.map(o=>
+  '<div class="card"><b>Warehouse · '+esc(o.no)+" · Warehouse la "+esc(o.branch)+"</b> "+statusPill(orderDispatchState(o))+
+  '<p class="small">'+esc(o.date||"")+" · "+esc(o.who||"")+"</p>"+
+  o.items.map((x,i)=>'<div class="recvrow"><span>'+esc(x.name)+" · ordered "+x.q+
+   " · dispatched "+dispatchedOf(x)+" · waiting "+remainingDispatch(x)+'</span>'+
+   '<input type="number" inputmode="decimal" min="0" max="'+remainingDispatch(x)+'" id="dsp-'+o.id+"-"+i+
+   '" value="'+remainingDispatch(x)+'"'+(isAdmin()?"":" disabled")+"></div>").join("")+
+  (isAdmin()?'<div class="rowbtns"><button class="btn ghost" onclick="dispatchWarehouseOrder('+o.id+',1)">Dispatch full</button>'+
+   '<button class="btn green" onclick="dispatchWarehouseOrder('+o.id+',0)">Dispatch</button></div>':"")+"</div>").join("")}
+function dispatchWarehouseOrder(id,full){
+ if(!isAdmin()){alert("Admin bass (Elie / George / Michel) bya3mel dispatch.");return}
+ const d=db(),o=d.orders.find(x=>x.id===id&&orderTypeOf(x)==="warehouse"&&x.status==="submitted");
+ if(!o)return;
+ const items=[];
+ for(let i=0;i<o.items.length;i++){const x=o.items[i],rem=remainingDispatch(x);
+  const q=full?rem:(parseFloat(($("dsp-"+id+"-"+i)||{}).value)||0);
+  if(q<0||q>rem){alert(x.name+": dispatch quantity aktar men el waiting.");return}
+  if(q>0)items.push(Object.assign({},x,{q:q,received:null,dispatched:undefined}))}
+ if(!items.length){alert("7ot dispatch quantity awwal.");return}
+ items.forEach(it=>{const x=o.items.find(y=>y.name===it.name);x.dispatched=dispatchedOf(x)+it.q});
+ const t={id:uid(),no:"WH-DSP-"+String(uid()).slice(-7),from:WAREHOUSE,to:o.branch,branch:o.branch,
+  sourceCostCenter:WAREHOUSE,destination:o.branch,orderType:"warehouse-dispatch",orderRef:o.no,
+  date:today(),who:who(),status:"transit",paymentStatus:"unpaid",paidBy:"",paidAt:"",items:items};
+ d.transfers.push(t);
+ if(o.items.every(x=>remainingDispatch(x)===0))o.status="dispatched";
+ saveDb(d);toast(t.no+" dispatched · "+o.branch+" Receiving · UNPAID");
+ sync(buildTransferPayload(t));renderAll()}
+function branchFrom(){if(!isAdmin()&&session)return session.branch;
+ if(!BRANCHES.includes(bFrom))bFrom=branch;return bFrom}
+function branchTo(){const f=branchFrom();if(!BRANCHES.includes(bTo)||bTo===f)bTo=BRANCHES.find(b=>b!==f);return bTo}
+function renderBranchTransfer(){const f=branchFrom(),to=branchTo();
+ $("orderTabBody").innerHTML='<div class="card" style="padding-top:18px"><h2>Branch transfer</h2><label>Men</label>'+
+ '<div class="seg">'+BRANCHES.map(b=>'<button class="'+(f===b?"on":"")+'" '+(isAdmin()?'onclick="bFrom=\''+b+'\';if(bTo===bFrom)bTo=\'\';renderBranchTransfer()"':"disabled")+">"+b+"</button>").join("")+"</div>"+
+ '<label>La</label><div class="seg">'+BRANCHES.filter(b=>b!==f).map(b=>'<button class="'+(to===b?"on":"")+'" onclick="bTo=\''+b+'\';renderBranchTransfer()">'+b+"</button>").join("")+"</div></div>"+
+ '<div class="card"><label>Category</label><div class="tabs">'+cats().map(c=>'<button class="'+(bCat===c?"on":"")+'" onclick="bCat=\''+esc(c).replace(/'/g,"\\'")+'\';renderBranchTransfer()">'+(c||"Kel shi")+"</button>").join("")+
+ '</div><label>Search</label><input type="search" id="bSearch" placeholder="Item..." value="'+esc(bSearchVal)+'" oninput="bSearchVal=this.value;renderBranchTransferItems()"></div>'+
+ importCard("branch-transfer")+'<div id="bItems"></div><div class="card"><pre id="bPreview">Ma fi shi ba3d.</pre>'+
+ '<button class="btn" onclick="createBranchTransfer()">Eb3at Branch transfer (in transit)</button>'+
+ '<button class="btn wa" onclick="wa(transferTextOf({no:\'(draft)\',from:branchFrom(),to:branchTo(),date:today(),who:who(),status:\'transit\',paymentStatus:\'unpaid\',orderType:\'branch-transfer\',items:lines(bQty)}))">Eb3at 3al WhatsApp</button></div>';
+ renderBranchTransferItems()}
+function renderBranchTransferItems(){const el=$("bItems");if(!el)return;
+ const q=norm(($("bSearch")||{}).value||"");
+ const list=ITEMS.filter(i=>(!bCat||i.cat===bCat)&&(!q||norm(i.name).includes(q)));
+ el.innerHTML=list.length?(bCat?'<h2 class="invcat">'+esc(bCat)+"</h2>":"")+list.map(i=>itemRow(i,bQty,"bbump")).join("")
+  :'<div class="card empty"><b>Ma fi items</b></div>';
+ const items=lines(bQty),p=$("bPreview");
+ if(p){const draft={from:branchFrom(),to:branchTo(),status:"transit",paymentStatus:"unpaid",orderType:"branch-transfer",items:items};
+  p.textContent=items.length?items.map(x=>transferLineText(x)).join("\n")+
+   "\n\nGrand total: "+transferTotalText(draft)+"\n"+paymentLineText(draft):"Ma fi shi ba3d."}}
+function createBranchTransfer(){const f=branchFrom(),to=branchTo(),items=lines(bQty);
+ if(!items.length){alert("7ot quantity awwal.");return}
+ if(f===to){alert("Ekhtar branch tenye.");return}
+ const d=db(),t={id:uid(),no:"TRF-"+String(uid()).slice(-7),from:f,to:to,branch:f,
+  sourceCostCenter:f,destination:to,orderType:"branch-transfer",orderRef:"",
+  date:today(),who:who(),status:"transit",paymentStatus:"unpaid",paidBy:"",paidAt:"",items:items};
+ d.transfers.push(t);saveDb(d);bQty={};toast(t.no+" in transit · "+f+" la "+to+" · UNPAID");
+ sync(buildTransferPayload(t));orderTab="history";histFilter="branch-transfer";renderAll()}
 function renderTransfer(){
- $("orderTabBody").innerHTML='<div class="card" style="padding-top:18px"><h2>Warehouse dispatch</h2><label>La ayya branch?</label>'+
+ $("orderTabBody").innerHTML=waitingDispatchHtml()+
+ '<div class="card" style="padding-top:18px"><h2>Warehouse dispatch · direct</h2><label>La ayya branch?</label>'+
  '<div class="seg">'+BRANCHES.map(b=>'<button class="'+(tTo===b?"on":"")+'" onclick="tTo=\''+b+'\';renderTransfer()">'+b+"</button>").join("")+"</div>"+
  '</div><div class="card"><label>Category</label><div class="tabs" id="transferCats">'+
  catsForOrderType("warehouse").map(c=>'<button class="'+(tCat===c?"on":"")+'" onclick="tCat=\''+esc(c).replace(/'/g,"\\'")+'\';renderTransfer()">'+(c||"Kel shi")+"</button>").join("")+
@@ -1250,7 +1355,7 @@ function submitWarehousePurchase(){
 function renderWarehouseStock(){const d=db();
  const owed=BRANCHES.map(b=>{
   const os=d.orders.filter(o=>orderTypeOf(o)==="warehouse"&&o.branch===b&&
-   o.status!=="draft"&&paymentOf(o)==="unpaid");
+   o.status==="received"&&paymentOf(o)==="unpaid");
   const ts=d.transfers.filter(t=>t.from===WAREHOUSE&&t.to===b&&paymentOf(t)==="unpaid");
   const tot=[...os,...ts].reduce((a,x)=>{const v=transferTotals(x);a.lbp+=v.lbp;a.usd+=v.usd;return a},{lbp:0,usd:0});
   return{b:b,n:os.length+ts.length,tot:tot}});
@@ -1296,6 +1401,7 @@ const IMP_CFG={
  "order-warehouse":{t:"Import Warehouse",h:"",ph:"Water 2\nFull Fat Milk 10",confirm:"Confirm w zid 3al Warehouse order"},
  "warehouse-purchase":{t:"Import Warehouse purchase",h:"",ph:"Water 24\nFull Fat Milk 20",confirm:"Confirm w zid 3al Warehouse purchase"},
  transfer:{t:"Import Warehouse dispatch",h:"",ph:"2 x Water\nFull Fat Milk 10",confirm:"Confirm w zid 3al Warehouse dispatch"},
+ "branch-transfer":{t:"Import Branch transfer",h:"",ph:"5 x Croissant Cheese\nWater 2",confirm:"Confirm w zid 3al Branch transfer"},
  jard:{t:"Import el Jard",h:"",ph:"Croissant Cheese: 12\nWater 24\nMilk: 0",confirm:"Confirm w nazzel 3al Jard"},
  schedule:{t:"Import el schedule",h:"",ph:"Sara 2026-12-29 08:00-16:00 Kaslik\nKarim Tue 9-17 Dekwaneh\nMaya 30/12 07:30-15:30",confirm:"Confirm w zid el schedule"},
  maint:{t:"Import maintenance",h:"",ph:"Espresso machine | steam da3if | urgent | Bar\nFridge | ma 3am ybarred | normal | Kitchen",confirm:"Confirm w a3mel el requests"},
@@ -1305,7 +1411,7 @@ const IMP_CFG={
 function impCfg(ctx){return IMP_CFG[ctx]||{t:"Import el receiving",h:"",ph:"Croissant Cheese 5\nWater 2",confirm:"Confirm w nazzel el received"}}
 function impState(ctx){if(!IMP[ctx])IMP[ctx]={text:"",rows:[],status:"",thumb:"",busy:false};return IMP[ctx]}
 function impRerender(ctx){
- if(ctx.startsWith("order-")||ctx==="transfer"||ctx==="warehouse-purchase"||ctx.startsWith("recv:"))renderOrders();
+ if(ctx.startsWith("order-")||ctx==="transfer"||ctx==="branch-transfer"||ctx==="warehouse-purchase"||ctx.startsWith("recv:"))renderOrders();
  else if(ctx==="jard")renderInventory();
  else if(ctx==="schedule")renderClock();
  else if(ctx==="maint")renderMaintNew();
@@ -1339,13 +1445,13 @@ function impOpts(list,cur){return list.map(o=>{const v=Array.isArray(o)?o[0]:o,l
 function recvImpItems(ctx){const parts=ctx.split(":"),d=db();
  const o=parts[1]==="o"?d.orders.find(x=>String(x.id)===parts[2]):d.transfers.find(x=>String(x.id)===parts[2]);
  if(!o)return itemsForOrderType("warehouse");
- if(parts[1]==="t")return itemsForOrderType("warehouse");
+ if(parts[1]==="t")return isBranchTransfer(o)?ITEMS:itemsForOrderType("warehouse");
  const t=orderTypeOf(o);
  return t==="sage"?itemsForOrderType("sage"):itemsForOrderType("warehouse")}
 function impPreviewHtml(ctx){const st=impState(ctx);if(!st.rows.length)return "";
  const c=impCfg(ctx);
  let body="";
- if(ctx.startsWith("order-")||ctx==="transfer"||ctx==="warehouse-purchase"||ctx==="jard"||ctx.startsWith("recv:")){
+ if(ctx.startsWith("order-")||ctx==="transfer"||ctx==="branch-transfer"||ctx==="warehouse-purchase"||ctx==="jard"||ctx.startsWith("recv:")){
   const impItems=ctx==="order-sage"?itemsForOrderType("sage")
    :(ctx==="order-warehouse"||ctx==="transfer"||ctx==="warehouse-purchase")?itemsForOrderType("warehouse")
    :ctx.startsWith("recv:")?recvImpItems(ctx):ITEMS;
@@ -1413,7 +1519,7 @@ function impCells(line){
   cells.push(cur.trim());return cells}
  return null}
 function impPreprocess(ctx,text){
- const itemCtx=(ctx.startsWith("order-")||ctx==="transfer"||ctx==="warehouse-purchase"||ctx==="jard"||ctx.startsWith("recv:"));
+ const itemCtx=(ctx.startsWith("order-")||ctx==="transfer"||ctx==="branch-transfer"||ctx==="warehouse-purchase"||ctx==="jard"||ctx.startsWith("recv:"));
  return String(text||"").split(/\r?\n/).map(line=>{
   if(ctx==="closing"&&/[:=]/.test(line))return line; /* thousands commas stay */
   const cells=impCells(line.trim());
@@ -1638,6 +1744,7 @@ function impBad(ctx,rows){
  if(ctx==="order-sage")return rows.filter(r=>!r.name||!(r.q>0)||!isSageItem(r.name));
  if(ctx==="order-warehouse"||ctx==="transfer"||ctx==="warehouse-purchase")
   return rows.filter(r=>!r.name||!(r.q>0)||isSageItem(r.name));
+ if(ctx==="branch-transfer")return rows.filter(r=>!r.name||!(r.q>0));
  if(ctx.startsWith("recv:")){const allowed=recvImpItems(ctx);
   return rows.filter(r=>!r.name||!(r.q>0)||!allowed.some(x=>x.name===r.name))}
  if(ctx==="schedule")return rows.filter(r=>!r.who||!r.date||!r.start||!r.end||!BRANCHES.includes(r.branch));
@@ -1658,6 +1765,7 @@ function impConfirm(ctx){
   rows.forEach(r=>{qty[r.name]=(qty[r.name]||0)+r.q});saveOrderDraft(false)}
  else if(ctx==="warehouse-purchase"){rows.forEach(r=>{wQty[r.name]=(wQty[r.name]||0)+r.q})}
  else if(ctx==="transfer"){rows.forEach(r=>{tQty[r.name]=(tQty[r.name]||0)+r.q})}
+ else if(ctx==="branch-transfer"){rows.forEach(r=>{bQty[r.name]=(bQty[r.name]||0)+r.q})}
  else if(ctx==="jard"){
   const d=db();let draft=invDraft(d);
   if(!draft){draft={id:Date.now(),no:"JARD-"+(1001+d.inventory.length),branch:branch,type:invType,
@@ -2371,8 +2479,11 @@ function renderDashboard(){
  const purSub=submitted.filter(o=>orderTypeOf(o)==="warehouse-purchase");
  const sageLines=sageSub.flatMap(o=>o.items.filter(i=>isSageItem(i.name)).map(i=>o.branch+": "+i.q+" x "+i.name));
  const whLines=whSub.flatMap(o=>o.items.filter(i=>!isSageItem(i.name)).map(i=>o.branch+": "+i.q+" x "+i.name));
+ const whTransit=d.transfers.filter(t=>!isBranchTransfer(t)&&t.status==="transit");
+ const brTransit=d.transfers.filter(t=>isBranchTransfer(t)&&t.status==="transit");
+ const recvWait=sageSub.length+whTransit.length+brTransit.length;
  const whOwed=BRANCHES.map(b=>{
-  const os=d.orders.filter(o=>orderTypeOf(o)==="warehouse"&&o.branch===b&&o.status!=="draft"&&paymentOf(o)==="unpaid");
+  const os=d.orders.filter(o=>orderTypeOf(o)==="warehouse"&&o.branch===b&&o.status==="received"&&paymentOf(o)==="unpaid");
   const ts=d.transfers.filter(t=>t.from===WAREHOUSE&&t.to===b&&paymentOf(t)==="unpaid");
   const tot=[...os,...ts].reduce((a,x)=>{const v=transferTotals(x);a.lbp+=v.lbp;a.usd+=v.usd;return a},{lbp:0,usd:0});
   return{b:b,n:os.length+ts.length,tot:tot}});
@@ -2401,6 +2512,8 @@ function renderDashboard(){
   const ord=d.orders.filter(o=>o.branch===b);
   const waitS=ord.filter(o=>o.status==="submitted"&&orderTypeOf(o)==="sage").length;
   const waitW=ord.filter(o=>o.status==="submitted"&&orderTypeOf(o)==="warehouse").length;
+  const waitRecv=d.transfers.filter(t=>t.to===b&&t.status==="transit").length;
+  const waitBr=d.transfers.filter(t=>isBranchTransfer(t)&&t.to===b&&t.status==="transit").length;
   const draftS=ord.filter(o=>o.status==="draft"&&orderTypeOf(o)==="sage").length;
   const draftW=ord.filter(o=>o.status==="draft"&&orderTypeOf(o)==="warehouse").length;
   const rec=ord.filter(o=>o.status==="received"&&o.receivedAt===today()).length;
@@ -2412,7 +2525,8 @@ function renderDashboard(){
   const unpaidTr=d.transfers.filter(t=>t.to===b&&paymentOf(t)==="unpaid");
   const unpaidTot=unpaidTr.reduce((a,t)=>{const x=transferTotals(t);a.lbp+=x.lbp;a.usd+=x.usd;return a},{lbp:0,usd:0});
   return"<p><b>"+b+'</b><br><span class="small">SAGE & SAVVY: '+waitS+" waiting · "+draftS+" draft<br>"+
-   "Warehouse: "+waitW+" waiting · "+draftW+" draft · "+rec+" received el yom<br>"+
+   "Warehouse: "+waitW+" waiting dispatch · "+draftW+" draft · "+rec+" received el yom<br>"+
+   "Receiving: "+waitRecv+" waiting · Branch transfer: "+waitBr+" waiting<br>"+
    "Jard el yom: "+(jardSub.length?jardSub.map(x=>esc(x.type)+" submitted").join(", "):"ba3d ma nba3at")+
    (jard.some(x=>x.status==="draft")?" · draft mawjoud":"")+"<br>"+
    "Maintenance: "+maint.length+" open"+(urg?" · "+urg+" urgent":"")+"<br>"+
@@ -2424,7 +2538,9 @@ function renderDashboard(){
  '<div class="stat"><b>'+scheduled+"</b><span>Scheduled el yom</span></div>"+
  '<div class="stat"><b>'+ba3d+"</b><span>Ba3d ma ejo</span></div>"+
  '<div class="stat"><b>'+sageSub.length+"</b><span>SAGE &amp; SAVVY waiting</span></div>"+
- '<div class="stat"><b>'+whSub.length+"</b><span>Warehouse waiting</span></div>"+
+ '<div class="stat"><b>'+whSub.length+"</b><span>Waiting dispatch</span></div>"+
+ '<div class="stat"><b>'+recvWait+"</b><span>Waiting receiving</span></div>"+
+ '<div class="stat"><b>'+brTransit.length+"</b><span>Branch transfers</span></div>"+
  '<div class="stat"><b>'+d.maintenance.filter(m=>m.status!=="done"&&m.status!=="draft").length+"</b><span>Maintenance open</span></div>"+
  '<div class="stat"><b>'+d.inventory.filter(x=>x.status==="submitted"&&x.date===today()).length+"</b><span>Jard submitted el yom</span></div></div>"+
  '<div class="card"><h2>Attendance el yom · all branches</h2>'+
@@ -2440,8 +2556,8 @@ function renderDashboard(){
  '<div class="card"><h2>SAGE &amp; SAVVY summary</h2><pre id="dashSage">'+
   esc(sageLines.length?"SAGE & SAVVY:\n"+sageLines.join("\n"):"Ma fi submitted SAGE & SAVVY orders.")+
   '</pre><button class="btn wa" onclick="wa(document.getElementById(\'dashSage\').textContent)">WhatsApp SAGE &amp; SAVVY</button></div>'+
- '<div class="card"><h2>Warehouse summary</h2><pre id="dashWh">'+
-  esc(whLines.length?"Warehouse:\n"+whLines.join("\n"):"Ma fi submitted Warehouse orders.")+
+ '<div class="card"><h2>Warehouse summary · Waiting dispatch</h2><pre id="dashWh">'+
+  esc(whLines.length?"Warehouse:\n"+whLines.join("\n"):"Ma fi Waiting dispatch.")+
   '</pre><button class="btn wa" onclick="wa(document.getElementById(\'dashWh\').textContent)">WhatsApp Warehouse</button></div>'+
  '<div class="card"><h2>Closing w checklists el yom · men el sheets</h2>'+
   (dashError?'<p class="small">'+esc(dashError)+"</p>":"")+
