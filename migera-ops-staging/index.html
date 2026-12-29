@@ -1,5 +1,6 @@
 <!DOCTYPE html>
 <html lang="en"><head><meta charset="utf-8">
+<meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <title>Migera Ops - Meetup</title>
 <meta name="robots" content="noindex,nofollow">
@@ -256,7 +257,7 @@ nav button.scanbtn .disc{width:58px;height:58px;border-radius:50%;background:var
  <button id="nav-profile" onclick="show('profile')"><span class="nic">&#128100;</span>Profile</button>
 </div></nav>
 <div class="toast" id="toast"></div>
-<script src="config.js"></script>
+<script src="config.js?v=20261229-6"></script>
 <script>
 "use strict";
 const SAGE="SAGE & SAVVY", TBD="Supplier: confirm ma3 George";
@@ -503,7 +504,7 @@ function buildInventoryPayload(inv){const byName={};ITEMS.forEach(i=>byName[i.na
 function buildMaintenancePayload(m){return{action:"maintenance",branch:m.branch,date:m.date,by:m.who,ref:m.no,
  area:m.area,equipment:m.equipment,issue:m.issue,priority:m.priority,status:m.status,
  photoName:m.photoName||"",hasPhoto:!!m.photo}}
-function buildSchedulePayload(x){return{action:"schedule",branch:x.branch,date:x.date,by:x.by,ref:"SCH-"+x.id,
+function buildSchedulePayload(x){return{action:"schedule",branch:x.branch,date:x.date,by:x.by,ref:x.ref||("SCH-"+x.id),
  staff:x.who,homeBranch:x.homeBranch||"",scheduledBranch:x.branch,start:x.start,end:x.end}}
 function buildClockPayload(c){return{action:"clock",branch:c.branch,date:c.date,by:c.who,ref:c.no,
  homeBranch:c.homeBranch||"",scheduledBranch:c.scheduledBranch||c.branch,clockBranch:c.clockBranch||c.branch,
@@ -604,6 +605,69 @@ function refreshMyDay(force){if(STAGING||!session)return;
     timing:c.timing||""}));
    d.clock=d.clock.concat(srv)}
   saveDb(d);applyScheduledBranch();renderAll()}).catch(()=>{})}
+
+/* ---- shared sync v6: sheets are source of truth ----
+   Submitted records come from backend action sync on login / refresh /
+   focus / every 60s, so George and Elie see the same data on any device.
+   Drafts stay on this device only and are labeled Draft. Local submitted
+   records still waiting in the offline queue are kept until they reach
+   the sheet; everything else submitted is replaced by the sheet copy. */
+const APP_VERSION="20261229-6";
+let sharedSyncAt=0,sharedSyncBusy=false,sharedSyncOk=false;
+function queuedRefs(){const refs=new Set();
+ try{queue().forEach(p=>{if(p&&p.ref)refs.add(String(p.ref));
+  if(p&&p.orderRef)refs.add(String(p.orderRef))})}catch(e){}
+ return refs}
+function mergeShared(r){
+ const d=db(),q=queuedRefs();
+ const keepDraft=list=>(list||[]).filter(x=>x.status==="draft");
+ const keepQueued=(list,key)=> (list||[]).filter(x=>x.status!=="draft"&&q.has(String(x[key||"no"]||"")));
+ const merge=(server,local,key)=>{
+   const srv=Array.isArray(server)?server:[];
+   const srvKeys=new Set(srv.map(x=>String(x[key||"no"]||"")));
+   const extra=keepQueued(local,key).filter(x=>!srvKeys.has(String(x[key||"no"]||"")));
+   return keepDraft(local).concat(extra,srv)};
+ d.orders=merge(r.orders,d.orders);
+ d.transfers=merge(r.transfers,d.transfers);
+ d.inventory=merge(r.inventory,d.inventory);
+ d.maintenance=merge(r.maintenance,d.maintenance);
+ d.closings=merge(r.closings,d.closings);
+ /* checks/clock/schedule have no draft status: server replaces, queued kept */
+ const mergePlain=(server,local,keyFn)=>{
+   const srv=Array.isArray(server)?server:[];
+   const srvKeys=new Set(srv.map(keyFn));
+   const extra=(local||[]).filter(x=>q.has(String(x.no||x.ref||""))&&!srvKeys.has(keyFn(x)));
+   return extra.concat(srv)};
+ d.checks=mergePlain(r.checks,d.checks,x=>x.branch+"|"+x.date+"|"+x.type);
+ d.clock=mergePlain(r.clock,d.clock,x=>String(x.no||""));
+ d.schedule=mergePlain(r.schedule,d.schedule,x=>String(x.ref||("SCH-"+x.id)));
+ saveDb(d);
+ if(isAdmin()&&Array.isArray(r.staff)&&r.staff.length)saveStaffList(r.staff);
+ sharedSyncOk=true;
+}
+function refreshShared(force){
+ if(STAGING||!session||sharedSyncBusy)return Promise.resolve(false);
+ if(!force&&Date.now()-sharedSyncAt<15000)return Promise.resolve(false);
+ sharedSyncBusy=true;sharedSyncAt=Date.now();
+ return postPayload({action:"sync",code:staffCode(),by:who(),date:today()})
+  .then(r=>{if(r&&r.ok){mergeShared(r);
+     if(!isAdmin())applyScheduledBranch();
+     renderAll();return true}
+   return false})
+  .catch(()=>false)
+  .finally(()=>{sharedSyncBusy=false})}
+function checkAppVersion(){
+ try{fetch("version.json?t="+Date.now(),{cache:"no-store"})
+  .then(r=>r.ok?r.json():null).then(v=>{
+   if(v&&v.version&&v.version!==APP_VERSION&&
+      !sessionStorage.getItem("mo_reloaded_"+v.version)){
+     sessionStorage.setItem("mo_reloaded_"+v.version,"1");
+     location.replace(location.pathname+"?v="+encodeURIComponent(v.version))}})
+  .catch(()=>{})}catch(e){}}
+document.addEventListener("visibilitychange",()=>{
+ if(!document.hidden){checkAppVersion();refreshShared()}});
+window.addEventListener("focus",()=>refreshShared());
+setInterval(()=>{checkAppVersion();refreshShared()},60000);
 function isCorrectionAdmin(name){const f=String(name||"").trim().toLowerCase().split(/\s+/)[0];
  return["george","elie","elias","michel"].includes(f)}
 function costOf(name){return{lbp:COST_LBP[name]||0,usd:COST_USD[name]||0}}
@@ -678,7 +742,7 @@ function sync(payload){
   toast("Staging: n7afaz 3al telephone, ma nba3at 3al sheet");return}
  const url=(window.MEETUP_OPS_API||"").trim();
  if(!url||!navigator.onLine){setQueue(queueAdd(queue(),payload));toast("Ma fi internet, n7afaz w byerja3 yenba3at");return}
- postPayload(payload).then(r=>{if(r.ok)toast("Wsoul 3al sheet ("+r.status+")");else alert("Sheet ma 2ebel: "+r.error)})
+ postPayload(payload).then(r=>{if(r.ok){toast("Wsoul 3al sheet ("+r.status+")");setTimeout(()=>refreshShared(true),800)}else alert("Sheet ma 2ebel: "+r.error)})
   .catch(()=>{setQueue(queueAdd(queue(),payload));toast("Ma fi internet, n7afaz w byerja3 yenba3at")})}
 function flushQueue(){if(STAGING||!navigator.onLine)return;const q=queue();if(!q.length)return;
  setQueue([]);q.forEach(sync)}
@@ -728,7 +792,7 @@ function doLogin(){const code=($("loginCode").value||"").trim();
  $("loginMsg").textContent="Checking...";
  postPayload({action:"login",code:code}).then(r=>{
   if(!r.ok){$("loginMsg").textContent=r.error||"Code ghalat.";return}
-  setSession(r.user,code);clearCodeFields();toast(r.user.name+" · Home "+r.user.branch+" · "+r.user.role);show("home")})
+  setSession(r.user,code);clearCodeFields();toast(r.user.name+" · Home "+r.user.branch+" · "+r.user.role);show("home");refreshShared(true);checkAppVersion()})
  .catch(()=>{$("loginMsg").textContent="Ma fi internet / backend ma wsoul. Jarreb marra tene."})}
 let staffEditId=null,staffBranchTab=null,staffDraft=null,staffRefreshAt=0;
 const shownStaffCodes=new Set();
@@ -832,7 +896,7 @@ function show(v){if(!session)v="login";
  $("mainNav").classList.toggle("hidden",v==="login");
  view=v;document.querySelectorAll("main > section").forEach(s=>s.classList.toggle("hidden",s.id!=="view-"+v));
  ["home","orders","scan","inventory","profile"].forEach(n=>$("nav-"+n).classList.toggle("on",NAVMAP[v]===n));
- window.scrollTo(0,0);renderAll()}
+ window.scrollTo(0,0);renderAll();if(session)refreshShared()}
 function setBranch(b){if(session&&!isAdmin()&&!canWorkBranch(b)){
   toast(b+" mesh schedule-ak el yom · Home "+homeBranch());return}
  if(typeof captureStaffDraft==="function")captureStaffDraft();
@@ -1118,7 +1182,7 @@ function orderBox(o){const t=orderTypeOf(o);
  return'<button class="mrow" onclick="openOrder('+o.id+')"><span class="ic">&#128203;</span><span style="flex:1"><b>'+
  esc(orderTypeLabel(t))+" · "+esc(o.no)+" · "+esc(orderDestOf(o))+"</b><small>"+esc(o.date||"")+" · "+
  o.items.length+" items · "+esc(o.who||"")+
- (orderPayable(o)?" · "+esc(transferTotalText(o)):"")+"</small></span>"+
+ (orderPayable(o)?" · "+esc(transferTotalText(o)):"")+(o.status==="draft"?" · Draft · this device":"")+"</small></span>"+
  statusPill(orderDispatchState(o))+(orderPayable(o)?" "+paymentPill(o):"")+"</button>"}
 function renderOrderHistory(){const d=db();
  const all=d.orders.filter(o=>(isAdmin()||o.branch===branch)).slice().reverse();
@@ -2566,7 +2630,7 @@ function fillCorrection(date,ref,usd,ll){$("corr_date").value=date;$("corr_ref")
 
 function dataDestHtml(){return ""}
 /* ---- dashboard (admin) ---- */
-function fetchDash(){const url=(window.MEETUP_OPS_API||"").trim();if(!url){dashError="Backend ma nwasal.";return}
+function fetchDash(){refreshShared();const url=(window.MEETUP_OPS_API||"").trim();if(!url){dashError="Backend ma nwasal.";return}
  fetch(url+"?action=dashboard&date="+encodeURIComponent(today()))
   .then(r=>r.json()).then(r=>{if(r.ok){dashRemote=r;dashError="";
     if(Array.isArray(r.schedule)||Array.isArray(r.attendance)){const d=db();
@@ -2796,7 +2860,7 @@ function demoSeed(kind){ /* staging screenshots/tests only, ?demo= */
  loadOrderDraft();
  const v=q.get("view");
  show(["home","dashboard","orders","inventory","maintenance","maintnew","clock","scan","checklists","closing","profile","search","notif"].includes(v)?v:"home");
- if(session&&isAdmin())refreshStaffFromBackend();
+ if(session){refreshShared(true);checkAppVersion()} if(session&&isAdmin())refreshStaffFromBackend();
  if(q.get("tab")){orderTab=q.get("tab");renderAll()}
  flushQueue();
 })();
