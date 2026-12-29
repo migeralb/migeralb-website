@@ -257,7 +257,7 @@ nav button.scanbtn .disc{width:58px;height:58px;border-radius:50%;background:var
  <button id="nav-profile" onclick="show('profile')"><span class="nic">&#128100;</span>Profile</button>
 </div></nav>
 <div class="toast" id="toast"></div>
-<script src="config.js?v=20261229-8"></script>
+<script src="config.js?v=20261229-9"></script>
 <script>
 "use strict";
 const SAGE="SAGE & SAVVY", TBD="Supplier: confirm ma3 George";
@@ -613,7 +613,7 @@ function refreshMyDay(force){if(STAGING||!session)return;
    Drafts stay on this device only and are labeled Draft. Local submitted
    records still waiting in the offline queue are kept until they reach
    the sheet; everything else submitted is replaced by the sheet copy. */
-const APP_VERSION="20261229-8";
+const APP_VERSION="20261229-9";
 let sharedSyncAt=0,sharedSyncBusy=false,sharedSyncOk=false;
 function queuedRefs(){const refs=new Set();
  try{queue().forEach(p=>{if(p&&p.ref)refs.add(String(p.ref));
@@ -629,8 +629,12 @@ function mergeShared(r){
    const queuedKeys=new Set(queuedLocal.map(x=>String(x[key||"no"]||"")));
    /* A queued local submit (receiving confirmed, not yet on sheet) is newer
       than the server copy of the same ref: keep local, drop stale server. */
-   return keepDraft(local).concat(queuedLocal,
-     srv.filter(x=>!queuedKeys.has(String(x[key||"no"]||""))))};
+   const srvReceived=new Set(srv.filter(x=>x.status==="received")
+     .map(x=>String(x[key||"no"]||"")));
+   return keepDraft(local).concat(
+     queuedLocal.filter(x=>!srvReceived.has(String(x[key||"no"]||""))),
+     srv.filter(x=>!queuedKeys.has(String(x[key||"no"]||""))||
+       srvReceived.has(String(x[key||"no"]||""))))};
  d.orders=merge(r.orders,d.orders);
  d.transfers=merge(r.transfers,d.transfers);
  d.inventory=merge(r.inventory,d.inventory);
@@ -669,9 +673,9 @@ function checkAppVersion(){
      location.replace(location.pathname+"?v="+encodeURIComponent(v.version))}})
   .catch(()=>{})}catch(e){}}
 document.addEventListener("visibilitychange",()=>{
- if(!document.hidden){checkAppVersion();refreshShared()}});
-window.addEventListener("focus",()=>refreshShared());
-setInterval(()=>{checkAppVersion();refreshShared()},60000);
+ if(!document.hidden){checkAppVersion();flushQueue();refreshShared()}});
+window.addEventListener("focus",()=>{flushQueue();refreshShared()});
+setInterval(()=>{checkAppVersion();flushQueue();refreshShared()},60000);
 function isCorrectionAdmin(name){const f=String(name||"").trim().toLowerCase().split(/\s+/)[0];
  return["george","elie","elias","michel"].includes(f)}
 function costOf(name){return{lbp:COST_LBP[name]||0,usd:COST_USD[name]||0}}
@@ -796,7 +800,7 @@ function doLogin(){const code=($("loginCode").value||"").trim();
  $("loginMsg").textContent="Checking...";
  postPayload({action:"login",code:code}).then(r=>{
   if(!r.ok){$("loginMsg").textContent=r.error||"Code ghalat.";return}
-  setSession(r.user,code);clearCodeFields();toast(r.user.name+" · Home "+r.user.branch+" · "+r.user.role);show("home");refreshShared(true);checkAppVersion()})
+  setSession(r.user,code);clearCodeFields();toast(r.user.name+" · Home "+r.user.branch+" · "+r.user.role);show("home");flushQueue();setTimeout(()=>refreshShared(true),1200);checkAppVersion()})
  .catch(()=>{$("loginMsg").textContent="Ma fi internet / backend ma wsoul. Jarreb marra tene."})}
 let staffEditId=null,staffBranchTab=null,staffDraft=null,staffRefreshAt=0;
 const shownStaffCodes=new Set();
