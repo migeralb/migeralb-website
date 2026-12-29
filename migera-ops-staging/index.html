@@ -257,7 +257,7 @@ nav button.scanbtn .disc{width:58px;height:58px;border-radius:50%;background:var
  <button id="nav-profile" onclick="show('profile')"><span class="nic">&#128100;</span>Profile</button>
 </div></nav>
 <div class="toast" id="toast"></div>
-<script src="config.js?v=20261229-6"></script>
+<script src="config.js?v=20261229-8"></script>
 <script>
 "use strict";
 const SAGE="SAGE & SAVVY", TBD="Supplier: confirm ma3 George";
@@ -457,6 +457,7 @@ function buildOrderPaymentPayload(o){const tot=orderTotals(o);
  paymentStatus:paymentOf(o),paidBy:o.paidBy||"",paidAt:o.paidAt||"",
  totalLbp:tot.lbp,totalUsd:tot.usd}}
 function buildReceivingPayload(o,by,date){const base={action:"receiving",branch:o.branch||o.to,date:date,by:by,
+ receivedBy:o.receivedBy||by,receivedAt:o.receivedAt||date,receivingStatus:o.status||"",
  ref:"RCV-"+o.no,orderRef:o.no,items:o.items.map(x=>({item:x.name,received:x.received,
   unitLbp:priceOf(x).lbp,unitUsd:priceOf(x).usd}))};
  if(o.from&&o.to){const tot=transferTotals(Object.assign({},o,{status:"received"}));
@@ -612,7 +613,7 @@ function refreshMyDay(force){if(STAGING||!session)return;
    Drafts stay on this device only and are labeled Draft. Local submitted
    records still waiting in the offline queue are kept until they reach
    the sheet; everything else submitted is replaced by the sheet copy. */
-const APP_VERSION="20261229-7";
+const APP_VERSION="20261229-8";
 let sharedSyncAt=0,sharedSyncBusy=false,sharedSyncOk=false;
 function queuedRefs(){const refs=new Set();
  try{queue().forEach(p=>{if(p&&p.ref)refs.add(String(p.ref));
@@ -624,9 +625,12 @@ function mergeShared(r){
  const keepQueued=(list,key)=> (list||[]).filter(x=>x.status!=="draft"&&q.has(String(x[key||"no"]||"")));
  const merge=(server,local,key)=>{
    const srv=Array.isArray(server)?server:[];
-   const srvKeys=new Set(srv.map(x=>String(x[key||"no"]||"")));
-   const extra=keepQueued(local,key).filter(x=>!srvKeys.has(String(x[key||"no"]||"")));
-   return keepDraft(local).concat(extra,srv)};
+   const queuedLocal=keepQueued(local,key);
+   const queuedKeys=new Set(queuedLocal.map(x=>String(x[key||"no"]||"")));
+   /* A queued local submit (receiving confirmed, not yet on sheet) is newer
+      than the server copy of the same ref: keep local, drop stale server. */
+   return keepDraft(local).concat(queuedLocal,
+     srv.filter(x=>!queuedKeys.has(String(x[key||"no"]||""))))};
  d.orders=merge(r.orders,d.orders);
  d.transfers=merge(r.transfers,d.transfers);
  d.inventory=merge(r.inventory,d.inventory);
@@ -742,7 +746,7 @@ function sync(payload){
   toast("Staging: n7afaz 3al telephone, ma nba3at 3al sheet");return}
  const url=(window.MEETUP_OPS_API||"").trim();
  if(!url||!navigator.onLine){setQueue(queueAdd(queue(),payload));toast("Ma fi internet, n7afaz w byerja3 yenba3at");return}
- postPayload(payload).then(r=>{if(r.ok){toast("Wsoul 3al sheet ("+r.status+")");setTimeout(()=>refreshShared(true),800)}else alert("Sheet ma 2ebel: "+r.error)})
+ postPayload(payload).then(r=>{if(r.ok){toast("Wsoul 3al sheet ("+r.status+")");setTimeout(()=>refreshShared(true),800)}else{alert("Sheet ma 2ebel: "+r.error);refreshShared(true)}})
   .catch(()=>{setQueue(queueAdd(queue(),payload));toast("Ma fi internet, n7afaz w byerja3 yenba3at")})}
 function flushQueue(){if(STAGING||!navigator.onLine)return;const q=queue();if(!q.length)return;
  setQueue([]);q.forEach(sync)}
@@ -908,8 +912,10 @@ function branchSeg(el,fn){const bs=(session&&!isAdmin())?allowedBranches():BRANC
  $(el).innerHTML=bs.map(b=>'<button class="'+(b===branch?"on":"")+
  '" onclick="'+fn+"('"+b+"')\">"+b+"</button>").join("")}
 function receivingWaiting(){const d=db();
- return d.orders.filter(o=>o.branch===branch&&o.status==="submitted"&&orderTypeOf(o)!=="warehouse").length+
-        d.transfers.filter(t=>t.to===branch&&t.status==="transit").length}
+ return d.orders.filter(o=>(isAdmin()||o.branch===branch)&&
+   (o.status==="submitted"||o.status==="partial")&&orderTypeOf(o)!=="warehouse").length+
+        d.transfers.filter(t=>(isAdmin()||t.to===branch)&&
+   (t.status==="transit"||t.status==="partial")).length}
 function dispatchWaiting(){return db().orders.filter(o=>orderTypeOf(o)==="warehouse"&&o.status==="submitted").length}
 function branchTransferWaiting(){return db().transfers.filter(t=>isBranchTransfer(t)&&t.to===branch&&t.status==="transit").length}
 function maintOpen(){return db().maintenance.filter(m=>m.branch===branch&&m.status!=="done"&&m.status!=="draft").length}
@@ -1183,15 +1189,26 @@ function renderOrderPreview(){const el=$("orderPreview");if(!el)return;
   items.map(x=>x.q+" x "+x.name).join("\n")+"\n\n"+totalsText(items)+
   (orderType==="warehouse"?"\nWaiting dispatch":"")}
 function statusPill(s){const map={draft:"Draft · editable",submitted:"Submitted · locked",received:"Received",
- transit:"In transit",open:"Open",inprogress:"In progress",done:"Done",
+ transit:"In transit",partial:"Partial received",open:"Open",inprogress:"In progress",done:"Done",
  "waiting-dispatch":"Waiting dispatch","partial-dispatch":"Partial dispatch · waiting","dispatched":"Dispatched"};
  const cls=s==="received"||s==="done"?"green":s==="draft"?"":"lock";
  return'<span class="pill '+cls+'">'+(map[s]||s)+"</span>"}
+function recvDestOf(o,isT){if(isT)return o.to;
+ return orderTypeOf(o)==="warehouse-purchase"?"Kaslik":orderDestOf(o)}
+function canReceive(o,isT){const dest=recvDestOf(o,isT);
+ /* Receiving confirm: destination-branch staff only (home or scheduled
+    cover branch, working there today). Admins view only. */
+ return !!session&&!isAdmin()&&branch===dest&&allowedBranches().includes(dest)}
+function receivedLine(o){if(!o||(o.status!=="received"&&o.status!=="partial"))return"";
+ const tot=o.items.reduce((a,x)=>a+(x.received||0),0),
+       ord=o.items.reduce((a,x)=>a+(x.q||0),0);
+ return (o.status==="partial"?"Partial received ":"Received ")+tot+"/"+ord+
+  (o.receivedBy?" · by "+o.receivedBy:"")+(o.receivedAt?" · "+o.receivedAt:"")}
 function orderBox(o){const t=orderTypeOf(o);
  return'<button class="mrow" onclick="openOrder('+o.id+')"><span class="ic">&#128203;</span><span style="flex:1"><b>'+
  esc(orderTypeLabel(t))+" · "+esc(o.no)+" · "+esc(orderDestOf(o))+"</b><small>"+esc(o.date||"")+" · "+
  o.items.length+" items · "+esc(o.who||"")+
- (orderPayable(o)?" · "+esc(transferTotalText(o)):"")+(o.status==="draft"?" · Draft · this device":"")+"</small></span>"+
+ (orderPayable(o)?" · "+esc(transferTotalText(o)):"")+(receivedLine(o)?" · "+esc(receivedLine(o)):"")+(o.status==="draft"?" · Draft · this device":"")+"</small></span>"+
  statusPill(orderDispatchState(o))+(orderPayable(o)?" "+paymentPill(o):"")+"</button>"}
 function renderOrderHistory(){const d=db();
  const all=d.orders.filter(o=>(isAdmin()||o.branch===branch)).slice().reverse();
@@ -1211,7 +1228,7 @@ function renderOrderHistory(){const d=db();
   h+=section("Order (old)",all.filter(o=>orderTypeOf(o)==="mixed-old"));
  const trBox=t=>'<button class="mrow" onclick="openTransfer('+t.id+')"><span class="ic">&#8646;</span><span style="flex:1"><b>'+
    esc(transferKindLabel(t))+" · "+esc(t.no)+" · "+esc(t.from)+" la "+esc(t.to)+"</b><small>"+esc(t.date)+" · "+t.items.length+" items · "+
-   esc(transferTotalText(t))+" · "+esc(t.to)+" btidfa3 la "+esc(t.from)+(t.orderRef?" · Order "+esc(t.orderRef):"")+"</small></span>"+
+   esc(transferTotalText(t))+" · "+esc(t.to)+" btidfa3 la "+esc(t.from)+(t.orderRef?" · Order "+esc(t.orderRef):"")+(receivedLine(t)?" · "+esc(receivedLine(t)):"")+"</small></span>"+
    statusPill(t.status)+" "+paymentPill(t)+"</button>";
  if(histFilter==="all"||histFilter==="dispatch"){
   const list=tr.filter(t=>!isBranchTransfer(t));
@@ -1244,11 +1261,14 @@ function renderOrderDetail(){const d=db();let o=null,isT=false;
    (x.received!=null?" · received "+x.received:"")+
    '</span></div><b>'+(priced?x.q+" = "+esc(lineTotalText(x,payableQty(o,x))):x.q)+"</b></div>").join("")+
   (priced?'<p><b>Grand total: '+esc(transferTotalText(o))+"</b>"+(o.status==="received"?' <span class="small">(3al received quantity)</span>':"")+"</p>":"")+
-  '<p class="small">'+(o.submittedAt?"Submitted "+esc(o.submittedAt)+(o.submittedTime?" "+esc(o.submittedTime):"")+" · ":"")+esc(o.who||"")+"</p></div>"+
+  '<p class="small">'+(o.submittedAt?"Submitted "+esc(o.submittedAt)+(o.submittedTime?" "+esc(o.submittedTime):"")+" · ":"")+esc(o.who||"")+"</p>"+
+  (receivedLine(o)?'<p class="small"><b>'+esc(receivedLine(o))+"</b></p>":"")+"</div>"+
   (priced?paymentCardHtml(o,isT):"")+
   (!isT&&orderTypeOf(o)==="warehouse"&&o.status==="submitted"
    ?'<button class="btn green" onclick="orderTab=\'dispatch\';show(\'orders\')">Waiting dispatch</button>'
-   :(o.status==="submitted"||o.status==="transit"?'<button class="btn green" onclick="orderTab=\'receiving\';show(\'orders\')">Receiving</button>':""))+
+   :((o.status==="submitted"||o.status==="transit"||o.status==="partial")
+     ?(canReceive(o,isT)?'<button class="btn green" onclick="orderTab=\'receiving\';show(\'orders\')">Receiving</button>'
+       :'<button class="btn ghost" onclick="orderTab=\'receiving\';show(\'orders\')">Receiving status</button>'):""))+
   (!isT&&o.status!=="draft"?'<button class="btn ghost" onclick="repeatOrder('+o.id+')">Repeat ka draft jdid</button>':"")+
   histBtns("copyOrderText("+o.id+","+(isT?1:0)+")","waOrderText("+o.id+","+(isT?1:0)+")")+
   (isAdmin()&&o.status!=="draft"?'<button class="btn ghost" onclick="adminCorrectOrder()">Admin correction</button>':"")+
@@ -1262,8 +1282,10 @@ function repeatOrder(id){const o=db().orders.find(x=>x.id===id);if(!o)return;
  orderType=types[0]||"sage";orderTab=orderType;loadOrderDraft();show("orders");
  toast(types.length>1?"2 drafts jded men "+o.no:"Draft jdid men "+o.no)}
 function recvForm(kind,id,items){return items.map((x,i)=>'<div class="recvrow"><span>'+esc(x.name)+
- " (ordered "+x.q+')</span><input type="number" inputmode="decimal" id="recv-'+kind+"-"+id+"-"+i+'" value="'+
+ " (ordered "+x.q+(x.received!=null?" · received "+x.received:"")+')</span><input type="number" inputmode="decimal" min="0" max="'+x.q+'" id="recv-'+kind+"-"+id+"-"+i+'" value="'+
  (x.received==null?x.q:x.received)+'"></div>').join("")}
+function recvReadOnly(items){return items.map(x=>'<p class="small">'+esc(x.name)+
+ " · ordered "+x.q+" · received "+(x.received==null?0:x.received)+"</p>").join("")}
 function recvOrderCard(o){const t=orderTypeOf(o),priced=orderPayable(o);
  return '<div class="card"><b>'+esc(orderTypeLabel(t))+" · "+esc(o.no)+" · "+
   esc(orderSourceOf(o))+" la "+esc(orderDestOf(o))+"</b> "+statusPill(o.status)+
@@ -1271,13 +1293,14 @@ function recvOrderCard(o){const t=orderTypeOf(o),priced=orderPayable(o);
   '<p class="small">'+esc(o.date||"")+" · "+esc(o.who||"")+"</p>"+
   (priced?o.items.map(x=>'<p class="small">'+esc(transferLineText(x))+"</p>").join("")+
    '<p><b>Grand total: '+esc(transferTotalText(o))+"</b></p>":"")+
-  recvForm("o",o.id,o.items)+importCard("recv:o:"+o.id)+
-  '<button class="btn green" onclick="confirmRecv(\'o\','+o.id+')">Confirm receiving</button>'+
+  (canReceive(o,false)?recvForm("o",o.id,o.items)+importCard("recv:o:"+o.id)+
+  '<button class="btn green" onclick="confirmRecv(\'o\','+o.id+')">Confirm receiving</button>'
+  :recvReadOnly(o.items)+'<p class="small">Waiting '+esc(recvDestOf(o,false))+' staff receiving</p>')+
   (priced&&isAdmin()&&paymentOf(o)==="unpaid"
    ?'<button class="btn ghost" onclick="markOrderPaid('+o.id+',1)">Mark paid</button>':"")+"</div>"}
 function renderReceiving(){const d=db();let h="";
- const waiting=d.orders.filter(o=>o.status==="submitted"&&orderTypeOf(o)!=="warehouse"&&
-  (o.branch===branch||(isAdmin()&&orderTypeOf(o)==="warehouse-purchase")));
+ const waiting=d.orders.filter(o=>(o.status==="submitted"||o.status==="partial")&&orderTypeOf(o)!=="warehouse"&&
+  (isAdmin()||o.branch===branch||orderTypeOf(o)==="warehouse-purchase"));
  const sage=waiting.filter(o=>orderTypeOf(o)==="sage");
  const wh=d.orders.filter(o=>o.status==="submitted"&&orderTypeOf(o)==="warehouse"&&o.branch===branch);
  const pur=waiting.filter(o=>orderTypeOf(o)==="warehouse-purchase");
@@ -1290,15 +1313,17 @@ function renderReceiving(){const d=db();let h="";
    " · waiting "+remainingDispatch(x)+"</p>").join("")+"</div>").join("");
  if(pur.length)h+='<h2 class="invcat">Warehouse purchase</h2>'+pur.map(recvOrderCard).join("");
  if(old.length)h+='<h2 class="invcat">Order (old)</h2>'+old.map(recvOrderCard).join("");
- const transit=d.transfers.filter(t=>t.to===branch&&t.status==="transit");
+ const transit=d.transfers.filter(t=>(isAdmin()||t.to===branch)&&
+  (t.status==="transit"||t.status==="partial"));
  const transitCard=t=>{
   return '<div class="card"><b>'+esc(transferKindLabel(t))+" · "+esc(t.no)+(t.orderRef?" · Order "+esc(t.orderRef):"")+" · "+esc(t.from)+" la "+esc(t.to)+"</b> "+statusPill(t.status)+" "+paymentPill(t)+
    '<p class="small">'+esc(t.date)+"</p>"+
    t.items.map(x=>'<p class="small">'+esc(transferLineText(x))+"</p>").join("")+
    '<p><b>Grand total: '+esc(transferTotalText(t))+"</b><br><span class=\"small\">"+esc(t.to)+" btidfa3 la "+esc(t.from)+
    " · el total el neha2e 3al received quantity</span></p>"+
-   recvForm("t",t.id,t.items)+importCard("recv:t:"+t.id)+
-   '<button class="btn green" onclick="confirmRecv(\'t\','+t.id+')">Confirm receiving</button>'+
+   (canReceive(t,true)?recvForm("t",t.id,t.items)+importCard("recv:t:"+t.id)+
+   '<button class="btn green" onclick="confirmRecv(\'t\','+t.id+')">Confirm receiving</button>'
+   :recvReadOnly(t.items)+'<p class="small">Waiting '+esc(t.to)+' staff receiving</p>')+
    (isAdmin()&&paymentOf(t)==="unpaid"?'<button class="btn ghost" onclick="markTransferPaid('+t.id+',1)">Mark paid</button>':"")+"</div>"};
  const whTransit=transit.filter(t=>!isBranchTransfer(t)),brTransit=transit.filter(isBranchTransfer);
  if(whTransit.length)h+='<h2 class="invcat">Warehouse dispatch · Receiving</h2>'+whTransit.map(transitCard).join("");
@@ -1313,7 +1338,7 @@ function renderReceiving(){const d=db();let h="";
    o.items.map(x=>'<p class="small">'+esc(transferLineText(x,payableQty(o,x)))+"</p>").join("")+
    histBtns("copyOrderText("+o.id+",0)","waOrderText("+o.id+",0)")+
    (isAdmin()?'<button class="btn green" onclick="markOrderPaid('+o.id+',1)">Mark paid</button>':"")+"</div>"});
- const unpaidTr=d.transfers.filter(t=>t.to===branch&&t.status==="received"&&paymentOf(t)==="unpaid");
+ const unpaidTr=d.transfers.filter(t=>(isAdmin()||t.to===branch)&&t.status==="received"&&paymentOf(t)==="unpaid");
  unpaidTr.forEach(t=>{
   h+='<div class="card"><b>'+esc(transferKindLabel(t))+" · "+esc(t.no)+" · "+esc(t.from)+" la "+esc(t.to)+"</b> "+statusPill(t.status)+" "+paymentPill(t)+
    '<p><b>'+esc(t.to)+" btidfa3 la "+esc(t.from)+": "+esc(transferTotalText(t))+"</b></p>"+
@@ -1324,9 +1349,28 @@ function renderReceiving(){const d=db();let h="";
 function confirmRecv(kind,id){const d=db();
  const o=kind==="o"?d.orders.find(x=>x.id===id):d.transfers.find(x=>x.id===id);if(!o)return;
  if(kind==="o"&&orderTypeOf(o)==="warehouse"&&o.status==="submitted"){alert("Waiting dispatch.");return}
- o.items.forEach((x,i)=>{x.received=parseFloat($("recv-"+kind+"-"+id+"-"+i).value)||0});
- o.status="received";o.receivedAt=today();saveDb(d);toast("Receiving confirmed");
- sync(buildReceivingPayload(o,who(),today()));orderTab="history";renderAll()}
+ if(!canReceive(o,kind==="t")){
+  alert(isAdmin()?"Receiving bass la staff el branch. Admin byshouf el status bass."
+   :"Receiving bass la staff "+recvDestOf(o,kind==="t")+".");return}
+ let bad="";
+ o.items.forEach((x,i)=>{let v=parseFloat($("recv-"+kind+"-"+id+"-"+i).value);
+  if(isNaN(v)||v<0)v=0;
+  if(v>x.q){bad=x.name+" received akbar men ordered ("+x.q+")";v=x.q}
+  x.received=v});
+ if(bad){alert(bad);return}
+ const full=o.items.every(x=>(x.received||0)>=x.q);
+ o.status=full?"received":"partial";
+ o.receivedBy=who();o.receivedAt=today()+" "+nowTime();
+ saveDb(d);toast(full?"Receiving confirmed":"Partial receiving confirmed");
+ const payload=buildReceivingPayload(o,who(),today());
+ payload.code=staffCode();payload.homeBranch=homeBranch();payload.workingBranch=branch;
+ orderTab="history";renderAll();
+ if(STAGING||!navigator.onLine){sync(payload);return}
+ postPayload(payload).then(r=>{
+   if(r&&r.ok){toast("Receiving wsoul 3al sheet");refreshShared(true)}
+   else{alert("Sheet ma 2ebel el receiving: "+((r&&r.error)||""));refreshShared(true)}})
+  .catch(()=>{setQueue(queueAdd(queue(),payload));
+   toast("Ma fi internet, el receiving n7afaz w byerja3 yenba3at")})}
 function parseImportLine(raw,allowZero){
  let line=String(raw||"").trim();
  line=line.replace(/^\[[^\]]*\]\s*[^:]{0,40}:\s*/,"").replace(/^\d{1,2}[\/\-.]\d{1,2}(?:[\/\-.]\d{2,4})?,?\s*\d{1,2}:\d{2}(?:\s*[AP]M)?\s*[-–]?\s*[^:]{0,40}:\s*/i,"");
