@@ -612,7 +612,7 @@ function refreshMyDay(force){if(STAGING||!session)return;
    Drafts stay on this device only and are labeled Draft. Local submitted
    records still waiting in the offline queue are kept until they reach
    the sheet; everything else submitted is replaced by the sheet copy. */
-const APP_VERSION="20261229-6";
+const APP_VERSION="20261229-7";
 let sharedSyncAt=0,sharedSyncBusy=false,sharedSyncOk=false;
 function queuedRefs(){const refs=new Set();
  try{queue().forEach(p=>{if(p&&p.ref)refs.add(String(p.ref));
@@ -1138,7 +1138,8 @@ function renderOrders(){$("ordersMeta").textContent=identityLine()+" · "+today(
   return '<button class="'+(on?"on":"")+'" onclick="'+act+'">'+
   t[1]+(t[0]==="receiving"&&receivingWaiting()?'<span class="badge">'+receivingWaiting()+"</span>":"")+
   (t[0]==="warehouse"&&dispatchWaiting()?'<span class="badge">'+dispatchWaiting()+"</span>":"")+
-  (t[0]==="branch-transfer"&&branchTransferWaiting()?'<span class="badge">'+branchTransferWaiting()+"</span>":"")+"</button>"}).join("");
+  (t[0]==="branch-transfer"&&branchTransferWaiting()?'<span class="badge">'+branchTransferWaiting()+"</span>":"")+
+  (t[0]==="history"&&submittedOrdersOf("sage").length+submittedOrdersOf("warehouse").length?'<span class="badge">'+(submittedOrdersOf("sage").length+submittedOrdersOf("warehouse").length)+"</span>":"")+"</button>"}).join("");
  if(orderTab==="sage"||orderTab==="warehouse"){orderType=orderTab;renderOrderNew()}
  else if(orderTab==="receiving")renderReceiving();
  else if(orderTab==="history")renderOrderHistory();
@@ -1146,10 +1147,18 @@ function renderOrders(){$("ordersMeta").textContent=identityLine()+" · "+today(
  else if(orderTab==="purchase"&&isAdmin())renderWarehousePurchase();
  else if(orderTab==="branch-transfer")renderBranchTransfer();
  else renderTransfer()}
+function submittedOrdersOf(type){return db().orders.filter(o=>o.status!=="draft"&&orderTypeOf(o)===type&&(isAdmin()||o.branch===branch)).slice().reverse()}
+function submittedOrdersHtml(type){const list=submittedOrdersOf(type);
+ const label=orderTypeLabel(type);
+ if(!list.length)return '<div class="card"><h2>Submitted '+esc(label)+' orders</h2><p class="small">Ma fi submitted ba3d.</p></div>';
+ return '<div class="card"><h2>Submitted '+esc(label)+' orders · '+list.length+'</h2>'+
+  list.slice(0,10).map(orderBox).join("")+
+  (list.length>10?'<button class="btn ghost" onclick="histFilter=\''+type+'\';orderTab=\'history\';renderAll()">History · '+list.length+'</button>':"")+"</div>"}
 function renderOrderNew(){const o=draftOf(db(),branch,orderType);
  const label=orderTypeLabel(orderType);
  $("orderTabBody").innerHTML=(orderType==="warehouse"?whTabsHtml():"")+
- '<span class="pill">'+(o?"Draft · editable":"Draft jdid")+"</span>"+
+ submittedOrdersHtml(orderType)+
+ '<span class="pill">'+(o?"New draft · editable":"New draft")+"</span>"+
  '<div class="card" style="padding-top:18px"><h2>'+esc(label)+' order · '+esc(branch)+'</h2>'+
  '<label>Date</label><input type="date" id="odate" value="'+(o&&o.date?o.date:today())+'">'+
  '<label>Search</label><input type="search" id="orderSearch" placeholder="Item..." oninput="renderOrderItems()">'+
