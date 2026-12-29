@@ -42,6 +42,10 @@ input:focus,select:focus,textarea:focus{outline:2px solid var(--orange);border-c
 #orderTabs{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));overflow:visible;padding:14px 4px 12px}
 #orderTabs button{width:100%;white-space:normal;line-height:1.2;padding:10px 22px}
 @media(max-width:640px){#orderTabs{grid-template-columns:1fr 1fr}}
+#whTabs{display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:8px;overflow:visible;padding:10px 4px 12px;margin:0}
+#whTabs button{width:100%;white-space:normal;line-height:1.2;padding:9px 14px}
+#whTabs button.on{background:var(--orange);border-color:var(--orange);color:#fff}
+@media(max-width:640px){#whTabs{grid-template-columns:1fr 1fr}}
 .tabs button{white-space:nowrap;border:1.5px solid var(--beige);background:#fff;color:var(--ink);border-radius:999px;padding:10px 16px;font-weight:800;cursor:pointer;min-height:44px;position:relative}
 .tabs button.on{background:var(--orange);border-color:var(--orange);color:#fff}
 .badge{position:absolute;top:-9px;right:-6px;z-index:20;background:var(--red);color:#fff;border:2px solid var(--cream);border-radius:999px;min-width:24px;height:24px;font-size:13px;line-height:1;font-weight:900;display:inline-flex;align-items:center;justify-content:center;padding:0 7px;box-shadow:0 2px 6px rgba(0,0,0,.18);pointer-events:none}
@@ -500,9 +504,11 @@ function buildMaintenancePayload(m){return{action:"maintenance",branch:m.branch,
  area:m.area,equipment:m.equipment,issue:m.issue,priority:m.priority,status:m.status,
  photoName:m.photoName||"",hasPhoto:!!m.photo}}
 function buildSchedulePayload(x){return{action:"schedule",branch:x.branch,date:x.date,by:x.by,ref:"SCH-"+x.id,
- staff:x.who,start:x.start,end:x.end}}
+ staff:x.who,homeBranch:x.homeBranch||"",scheduledBranch:x.branch,start:x.start,end:x.end}}
 function buildClockPayload(c){return{action:"clock",branch:c.branch,date:c.date,by:c.who,ref:c.no,
+ homeBranch:c.homeBranch||"",scheduledBranch:c.scheduledBranch||c.branch,clockBranch:c.clockBranch||c.branch,
  kind:c.kind,at:c.at,lat:c.lat,lng:c.lng,distanceM:c.distanceM,radiusM:c.radiusM,inside:c.inside,
+ radiusResult:c.radiusResult||(c.inside?"inside":"outside"),
  manual:!!c.manual,accuracyM:c.accuracyM||null,scheduleStart:c.scheduleStart||"",scheduleEnd:c.scheduleEnd||"",varianceMins:c.varianceMins==null?null:c.varianceMins,timing:c.timing||""}}
 function queueAdd(q,p){return q.concat([p])}
 function isLocked(rec){return rec&&rec.status!=="draft"}
@@ -520,7 +526,8 @@ if(session&&session.v!==2){session=null;try{sessionStorage.removeItem("mo_sessio
 if(session&&!STAGING&&["9001","9002","9003","1111","2222","3333"].includes(String(session.code||""))){session=null;try{sessionStorage.removeItem("mo_session")}catch(e){}}
 if(session&&["elie","elias","george","michel"].includes(String(session.name||"").trim().toLowerCase())){session.branch="All";session.role="admin"}
 let role=session?session.role:"staff";
-let view="home",orderTab="sage",orderType="sage",histFilter="all",invType="weekly",invCat="",maintTab="open",checkType="opening",homeArrange=false;
+if(session&&!session.homeBranch)session.homeBranch=session.branch;
+let view="home",orderTab="sage",orderType="sage",whTab="order",histFilter="all",invType="weekly",invCat="",maintTab="open",checkType="opening",homeArrange=false;
 let cat="",tCat="",tSearchVal="",tTo="Dekwaneh",qty={},tQty={},wQty={},wCat="",wSearchVal="",waste=[],wasteCat="Food",noWaste=false;
 let bQty={},bCat="",bSearchVal="",bFrom="",bTo="";
 let tImportText="",tImportRows=[],tOcrStatus="",tOcrThumb="",tOcrBusy=false;
@@ -539,7 +546,64 @@ function histBtns(copyFn,waFn){return '<div class="rowbtns"><button class="btn g
 function who(){return session?session.name:""}
 function staffCode(){return session?session.code:""}
 function isAdmin(){return role==="admin"}
-function identityLine(){return who()?(who()+" · "+(isAdmin()?"Admin · All branches · viewing "+branch:(session?session.branch:branch)+" · "+role)):"Migera Ops"}
+function homeBranch(){return session?(session.homeBranch||session.branch||branch):branch}
+function identityLine(){return who()?(who()+" · "+(isAdmin()?"Admin · All branches · viewing "+branch:"Home "+homeBranch()+" · Working "+branch+" · "+role)):"Migera Ops"}
+/* Cross-branch cover: home branch stays on the person; working branch (global
+   branch) follows today's schedule. Staff switch only to home or a branch
+   scheduled today. Clock radius = scheduled branch. */
+function nameKey(n){return String(n||"").trim().toLowerCase().replace(/\s+test$/,"")}
+function sameStaff(a,b){const x=nameKey(a),y=nameKey(b);if(!x||!y)return false;
+ if(x===y)return true;
+ const xf=x.split(/\s+/)[0],yf=y.split(/\s+/)[0];
+ return xf===yf&&(x.split(/\s+/).length===1||y.split(/\s+/).length===1)}
+function myShiftsToday(name){const n=name||who();if(!n)return[];
+ return db().schedule.filter(x=>x.date===today()&&sameStaff(x.who,n))
+  .sort((a,b)=>String(a.start).localeCompare(String(b.start)))}
+function shiftWindow(x){let a=mins(x.start),b=mins(x.end);if(a==null||b==null)return null;
+ if(b<=a)b+=1440;return[a,b]}
+function pickShift(shifts,kind,at){if(!shifts.length)return null;
+ let now=mins(at||nowTime());if(now==null)now=0;
+ const scored=shifts.map(x=>{const w=shiftWindow(x);if(!w)return{x:x,score:1e9};
+  let n=now;if(w[1]>1440&&n<w[0]-720)n+=1440;
+  let score;
+  if(kind==="out")score=Math.abs(n-w[1])+(n>=w[0]-30&&n<=w[1]+180?0:10000);
+  else if(n>=w[0]-120&&n<=w[1])score=Math.abs(n-w[0]);
+  else score=10000+Math.min(Math.abs(n-w[0]),Math.abs(n-w[1]));
+  return{x:x,score:score}}).sort((a,b)=>a.score-b.score);
+ return scored[0].x}
+function allowedBranches(){if(!session||isAdmin())return BRANCHES.slice();
+ const out=[];[homeBranch()].concat(myShiftsToday().map(x=>x.branch)).forEach(b=>{
+  if(BRANCHES.includes(b)&&!out.includes(b))out.push(b)});return out}
+function canWorkBranch(b){return isAdmin()||allowedBranches().includes(b)}
+function applyScheduledBranch(){if(!session||isAdmin())return;
+ const shifts=myShiftsToday();if(!shifts.length){
+  if(!canWorkBranch(branch)){branch=homeBranch();localStorage.setItem("mo_branch",branch)}return}
+ const pick=pickShift(shifts,"in");
+ if(pick&&BRANCHES.includes(pick.branch)&&branch!==pick.branch&&!myClockOpen()){
+  branch=pick.branch;localStorage.setItem("mo_branch",branch);
+  if(typeof loadOrderDraft==="function")loadOrderDraft()}}
+function myClockOpen(){const recs=db().clock.filter(c=>c.date===today()&&sameStaff(c.who,who()))
+ .sort((a,b)=>String(a.at).localeCompare(String(b.at))||a.id-b.id);
+ const last=recs[recs.length-1];return !!(last&&last.kind==="in")}
+let myDayAt=0;
+function refreshMyDay(force){if(STAGING||!session)return;
+ if(!force&&Date.now()-myDayAt<30000)return;myDayAt=Date.now();
+ postPayload({action:"myDay",code:staffCode(),date:today()}).then(r=>{
+  if(!r.ok)return;const d=db();
+  if(Array.isArray(r.schedule)){
+   const keep=d.schedule.filter(x=>!(x.date===today()&&sameStaff(x.who,who())));
+   d.schedule=keep.concat(r.schedule.map(x=>({id:x.id||("srv-"+x.ref),ref:x.ref,branch:x.branch,
+    date:x.date,who:x.who,homeBranch:x.homeBranch||homeBranch(),start:x.start,end:x.end,by:x.by||""})))}
+  if(Array.isArray(r.clock)){
+   const mine=d.clock.filter(c=>c.date===today()&&sameStaff(c.who,who()));
+   const srv=r.clock.filter(c=>!mine.some(m=>m.no===c.ref)).map(c=>({id:c.ref,no:c.ref,
+    branch:c.clockBranch||c.branch,homeBranch:c.homeBranch||homeBranch(),
+    scheduledBranch:c.scheduledBranch||c.branch,clockBranch:c.clockBranch||c.branch,
+    date:c.date,who:c.who,kind:c.kind,at:c.at,distanceM:c.distanceM,radiusM:c.radiusM,
+    inside:c.inside,manual:false,scheduleStart:c.scheduleStart||"",scheduleEnd:c.scheduleEnd||"",
+    timing:c.timing||""}));
+   d.clock=d.clock.concat(srv)}
+  saveDb(d);applyScheduledBranch();renderAll()}).catch(()=>{})}
 function isCorrectionAdmin(name){const f=String(name||"").trim().toLowerCase().split(/\s+/)[0];
  return["george","elie","elias","michel"].includes(f)}
 function costOf(name){return{lbp:COST_LBP[name]||0,usd:COST_USD[name]||0}}
@@ -608,6 +672,8 @@ function postPayload(payload){const url=(window.MEETUP_OPS_API||"").trim();
  return fetch(url,{method:"POST",headers:{"Content-Type":"text/plain;charset=utf-8"},body:JSON.stringify(payload)}).then(r=>r.json())}
 function sync(payload){
  if(payload.code===undefined)payload.code=staffCode();
+ if(payload.homeBranch===undefined)payload.homeBranch=homeBranch();
+ if(payload.workingBranch===undefined)payload.workingBranch=branch;
  if(STAGING){setQueue(queueAdd(queue(),payload));
   toast("Staging: n7afaz 3al telephone, ma nba3at 3al sheet");return}
  const url=(window.MEETUP_OPS_API||"").trim();
@@ -642,9 +708,10 @@ function staffList(){let x=null;try{x=JSON.parse(localStorage.getItem("mo_staff_
  return x}
 function saveStaffList(x){localStorage.setItem("mo_staff_staging",JSON.stringify(x))}
 function setSession(u,code){const adm=["elie","elias","george","michel"].includes(String(u.name||"").trim().toLowerCase());
- session={v:2,name:u.name,branch:adm?"All":u.branch,role:adm?"admin":u.role,code:code};
+ session={v:2,name:u.name,branch:adm?"All":u.branch,homeBranch:adm?"All":u.branch,role:adm?"admin":u.role,code:code};
  role=session.role;sessionStorage.setItem("mo_session",JSON.stringify(session));
  if(session.role!=="admin"&&BRANCHES.includes(u.branch)){branch=u.branch;localStorage.setItem("mo_branch",branch)}
+ if(session.role!=="admin")refreshMyDay(true)
  localStorage.removeItem("mo_who");localStorage.removeItem("mo_code");localStorage.removeItem("mo_role")}
 function clearCodeFields(){["loginCode","st_code","corr_adminCode","cardCode"].forEach(id=>{const el=$(id);if(el){el.value="";el.type="password";const b=el.parentElement&&el.parentElement.querySelector(".eye");if(b){b.classList.remove("on");b.setAttribute("aria-label","Show code");b.setAttribute("aria-pressed","false");b.innerHTML="&#128065;"}}});const m=$("loginMsg");if(m)m.textContent=""}
 function logout(){shownStaffCodes.clear();session=null;role="staff";sessionStorage.removeItem("mo_session");["mo_who","mo_code","mo_role","mo_profile","mo_user"].forEach(k=>localStorage.removeItem(k));clearCodeFields();show("login");clearCodeFields()}
@@ -657,11 +724,11 @@ function doLogin(){const code=($("loginCode").value||"").trim();
  if(!code){$("loginMsg").textContent="7ot el code awwal.";return}
  if(STAGING){const u=staffList().find(x=>x.active&&String(x.code)===code);
   if(!u){$("loginMsg").textContent="Code ghalat aw staff inactive.";return}
-  setSession(u,code);clearCodeFields();toast(u.name+" · "+u.branch+" · "+u.role);show("home");return}
+  setSession(u,code);clearCodeFields();toast(u.name+" · Home "+u.branch+" · "+u.role);show("home");return}
  $("loginMsg").textContent="Checking...";
  postPayload({action:"login",code:code}).then(r=>{
   if(!r.ok){$("loginMsg").textContent=r.error||"Code ghalat.";return}
-  setSession(r.user,code);clearCodeFields();toast(r.user.name+" · "+r.user.branch+" · "+r.user.role);show("home")})
+  setSession(r.user,code);clearCodeFields();toast(r.user.name+" · Home "+r.user.branch+" · "+r.user.role);show("home")})
  .catch(()=>{$("loginMsg").textContent="Ma fi internet / backend ma wsoul. Jarreb marra tene."})}
 let staffEditId=null,staffBranchTab=null,staffDraft=null,staffRefreshAt=0;
 const shownStaffCodes=new Set();
@@ -766,13 +833,14 @@ function show(v){if(!session)v="login";
  view=v;document.querySelectorAll("main > section").forEach(s=>s.classList.toggle("hidden",s.id!=="view-"+v));
  ["home","orders","scan","inventory","profile"].forEach(n=>$("nav-"+n).classList.toggle("on",NAVMAP[v]===n));
  window.scrollTo(0,0);renderAll()}
-function setBranch(b){if(session&&!isAdmin()&&b!==session.branch){toast("Branch-ak "+session.branch+" bass");return}
+function setBranch(b){if(session&&!isAdmin()&&!canWorkBranch(b)){
+  toast(b+" mesh schedule-ak el yom · Home "+homeBranch());return}
  if(typeof captureStaffDraft==="function")captureStaffDraft();
  if(typeof staffBranchTab!=="undefined")staffBranchTab=b;
  saveOrderDraft(false);saveClosingDraft(false);branch=b;localStorage.setItem("mo_branch",b);
  clockManual=false;loadOrderDraft();renderAll();
  if(view==="profile"&&typeof restoreStaffDraft==="function")restoreStaffDraft()}
-function branchSeg(el,fn){const bs=(session&&!isAdmin())?[session.branch]:BRANCHES;
+function branchSeg(el,fn){const bs=(session&&!isAdmin())?allowedBranches():BRANCHES;
  $(el).innerHTML=bs.map(b=>'<button class="'+(b===branch?"on":"")+
  '" onclick="'+fn+"('"+b+"')\">"+b+"</button>").join("")}
 function receivingWaiting(){const d=db();
@@ -820,7 +888,7 @@ function tile(c){const badge=c.badge();
  '<span class="move"><span onclick="moveCat(\''+c.v+'\',-1,event)">&#8593;</span>'+
  '<span onclick="moveCat(\''+c.v+'\',1,event)">&#8595;</span></span></button>'}
 function renderHome(){$("homeBranch").textContent=who()||branch;
- $("homeMeta").textContent=today()+" · "+nowTime()+(isAdmin()?" · Admin · All branches · viewing "+branch:" · "+branch);
+ $("homeMeta").textContent=today()+" · "+nowTime()+(isAdmin()?" · Admin · All branches · viewing "+branch:" · Home "+homeBranch()+" · Working "+branch);
  branchSeg("branchSeg","setBranch");
  const hv=homeView();
  $("homeCtl").innerHTML='<button class="'+(hv==="grid"?"on":"")+'" onclick="setHomeView(\'grid\')">Grid</button>'+
@@ -977,32 +1045,46 @@ function bump(n,d){if(itemOrderType(n)!==orderType){alert(orderTypeLabel(orderTy
 function tbump(n,d){if(isSageItem(n)){alert("SAGE & SAVVY ma byerou7 Warehouse dispatch.");return}
  tQty[n]=Math.max(0,(tQty[n]||0)+d);renderTransferItems()}
 function wbump(n,d){if(isSageItem(n)){alert("SAGE & SAVVY ma byefout Warehouse.");return}
- wQty[n]=Math.max(0,(wQty[n]||0)+d);renderWarehouseStock()}
+ wQty[n]=Math.max(0,(wQty[n]||0)+d);renderWarehousePurchase()}
 function bbump(n,d){bQty[n]=Math.max(0,(bQty[n]||0)+d);renderBranchTransferItems()}
 function cats(){return["",...new Set(ITEMS.map(i=>i.cat))]}
 function toggleCode(id,btn){const el=$(id);if(!el||el.disabled)return;const showIt=el.type==="password";el.type=showIt?"text":"password";btn.classList.toggle("on",showIt);btn.setAttribute("aria-label",showIt?"Hide code":"Show code");btn.setAttribute("aria-pressed",showIt?"true":"false");btn.innerHTML=showIt?"&#128584;":"&#128065;";el.focus()}
 function eyeBtn(id){return '<button type="button" class="eye" aria-label="Show code" aria-pressed="false" onclick="toggleCode(\''+id+'\',this)">&#128065;</button>'}
+function whGroup(){return["warehouse","dispatch","stock","purchase"].includes(orderTab)}
+function whTabsHtml(){const subs=[["order","Warehouse order"],["dispatch","Waiting dispatch · Dispatch"]];
+ if(isAdmin())subs.push(["stock","Warehouse stock"],["purchase","Warehouse purchase"]);
+ return '<div class="tabs" id="whTabs">'+subs.map(t=>
+  '<button class="'+(whTab===t[0]?"on":"")+'" onclick="switchWarehouseTab(\''+t[0]+'\')">'+t[1]+
+  (t[0]==="dispatch"&&dispatchWaiting()?'<span class="badge">'+dispatchWaiting()+"</span>":"")+
+  "</button>").join("")+"</div>"}
+function switchWarehouseTab(t){whTab=t;
+ if(t==="order"){switchOrderType("warehouse");return}
+ orderTab=t;renderAll()}
 function renderOrders(){$("ordersMeta").textContent=identityLine()+" · "+today();
  if(orderTab==="new"||orderTab==="transfer")orderTab=orderTab==="new"?orderType:"dispatch";
+ if((orderTab==="stock"||orderTab==="purchase")&&!isAdmin())orderTab="warehouse";
+ whTab=orderTab==="warehouse"?"order":whGroup()?orderTab:whTab;
  const tabs=[["sage","SAGE & SAVVY"],["warehouse","Warehouse"],["receiving","Receiving"],
-  ["branch-transfer","Branch transfer"],["dispatch","Warehouse dispatch"],["history","History"]];
- if(isAdmin())tabs.push(["stock","Warehouse stock"]);
+  ["branch-transfer","Branch transfer"],["history","History"]];
  $("orderTabs").innerHTML=tabs.map(t=>{
-  const act=(t[0]==="sage"||t[0]==="warehouse")?"switchOrderType('"+t[0]+"')"
+  const on=t[0]==="warehouse"?whGroup():orderTab===t[0];
+  const act=t[0]==="sage"?"switchOrderType('sage')"
+   :t[0]==="warehouse"?"switchWarehouseTab(whTab)"
    :"orderTab='"+t[0]+"';renderAll()";
-  return '<button class="'+(orderTab===t[0]?"on":"")+'" onclick="'+act+'">'+
+  return '<button class="'+(on?"on":"")+'" onclick="'+act+'">'+
   t[1]+(t[0]==="receiving"&&receivingWaiting()?'<span class="badge">'+receivingWaiting()+"</span>":"")+
-  (t[0]==="dispatch"&&dispatchWaiting()?'<span class="badge">'+dispatchWaiting()+"</span>":"")+
+  (t[0]==="warehouse"&&dispatchWaiting()?'<span class="badge">'+dispatchWaiting()+"</span>":"")+
   (t[0]==="branch-transfer"&&branchTransferWaiting()?'<span class="badge">'+branchTransferWaiting()+"</span>":"")+"</button>"}).join("");
  if(orderTab==="sage"||orderTab==="warehouse"){orderType=orderTab;renderOrderNew()}
  else if(orderTab==="receiving")renderReceiving();
  else if(orderTab==="history")renderOrderHistory();
  else if(orderTab==="stock"&&isAdmin())renderWarehouseStock();
+ else if(orderTab==="purchase"&&isAdmin())renderWarehousePurchase();
  else if(orderTab==="branch-transfer")renderBranchTransfer();
  else renderTransfer()}
 function renderOrderNew(){const o=draftOf(db(),branch,orderType);
  const label=orderTypeLabel(orderType);
- $("orderTabBody").innerHTML=
+ $("orderTabBody").innerHTML=(orderType==="warehouse"?whTabsHtml():"")+
  '<span class="pill">'+(o?"Draft · editable":"Draft jdid")+"</span>"+
  '<div class="card" style="padding-top:18px"><h2>'+esc(label)+' order · '+esc(branch)+'</h2>'+
  '<label>Date</label><input type="date" id="odate" value="'+(o&&o.date?o.date:today())+'">'+
@@ -1272,7 +1354,7 @@ function dispatchWarehouseOrder(id,full){
  if(o.items.every(x=>remainingDispatch(x)===0))o.status="dispatched";
  saveDb(d);toast(t.no+" dispatched · "+o.branch+" Receiving · UNPAID");
  sync(buildTransferPayload(t));renderAll()}
-function branchFrom(){if(!isAdmin()&&session)return session.branch;
+function branchFrom(){if(!isAdmin()&&session)return branch;
  if(!BRANCHES.includes(bFrom))bFrom=branch;return bFrom}
 function branchTo(){const f=branchFrom();if(!BRANCHES.includes(bTo)||bTo===f)bTo=BRANCHES.find(b=>b!==f);return bTo}
 function renderBranchTransfer(){const f=branchFrom(),to=branchTo();
@@ -1303,7 +1385,7 @@ function createBranchTransfer(){const f=branchFrom(),to=branchTo(),items=lines(b
  d.transfers.push(t);saveDb(d);bQty={};toast(t.no+" in transit · "+f+" la "+to+" · UNPAID");
  sync(buildTransferPayload(t));orderTab="history";histFilter="branch-transfer";renderAll()}
 function renderTransfer(){
- $("orderTabBody").innerHTML=waitingDispatchHtml()+
+ $("orderTabBody").innerHTML=whTabsHtml()+waitingDispatchHtml()+
  '<div class="card" style="padding-top:18px"><h2>Warehouse dispatch · direct</h2><label>La ayya branch?</label>'+
  '<div class="seg">'+BRANCHES.map(b=>'<button class="'+(tTo===b?"on":"")+'" onclick="tTo=\''+b+'\';renderTransfer()">'+b+"</button>").join("")+"</div>"+
  '</div><div class="card"><label>Category</label><div class="tabs" id="transferCats">'+
@@ -1366,10 +1448,7 @@ function renderWarehouseStock(){const d=db();
  const purUnpaid=pur.filter(o=>paymentOf(o)==="unpaid")
   .reduce((a,x)=>{const v=transferTotals(x);a.lbp+=v.lbp;a.usd+=v.usd;return a},{lbp:0,usd:0});
  const stock=warehouseStockRows(d);
- const q=norm(wSearchVal);
- const list=itemsForOrderType("warehouse").filter(i=>(!wCat||i.cat===wCat)&&(!q||norm(i.name).includes(q)));
- const purItems=lines(wQty).filter(x=>!isSageItem(x.name));
- $("orderTabBody").innerHTML=
+ $("orderTabBody").innerHTML=whTabsHtml()+
  '<div class="card" style="padding-top:18px"><h2>Warehouse · Kaslik</h2>'+
  owed.map(x=>'<p><b>'+esc(x.b)+' btidfa3 la Warehouse</b><br><span class="small">'+
   x.n+" unpaid · "+esc(moneyPair(x.tot.lbp,x.tot.usd))+"</span></p>").join("")+
@@ -1379,11 +1458,16 @@ function renderWarehouseStock(){const d=db();
  '<div class="card"><h2>Warehouse stock</h2>'+
  (stock.length?stock.map(x=>'<div class="item"><div class="nm"><b>'+esc(x.name)+
    '</b><span>@ '+esc(costText(x.name))+'</span></div><b>'+x.q+"</b></div>").join("")
-  :'<p class="small">Ma fi stock ba3d.</p>')+"</div>"+
- '<div class="card"><h2>Warehouse purchase</h2><label>Category</label><div class="tabs">'+
- catsForOrderType("warehouse").map(c=>'<button class="'+(wCat===c?"on":"")+'" onclick="wCat=\''+esc(c).replace(/'/g,"\\'")+'\';renderWarehouseStock()">'+(c||"Kel shi")+"</button>").join("")+
+  :'<p class="small">Ma fi stock ba3d.</p>')+"</div>"}
+function renderWarehousePurchase(){
+ const q=norm(wSearchVal);
+ const list=itemsForOrderType("warehouse").filter(i=>(!wCat||i.cat===wCat)&&(!q||norm(i.name).includes(q)));
+ const purItems=lines(wQty).filter(x=>!isSageItem(x.name));
+ $("orderTabBody").innerHTML=whTabsHtml()+
+ '<div class="card" style="padding-top:18px"><h2>Warehouse purchase</h2><label>Category</label><div class="tabs">'+
+ catsForOrderType("warehouse").map(c=>'<button class="'+(wCat===c?"on":"")+'" onclick="wCat=\''+esc(c).replace(/'/g,"\\'")+'\';renderWarehousePurchase()">'+(c||"Kel shi")+"</button>").join("")+
  '</div><label>Search</label><input type="search" placeholder="Item..." value="'+esc(wSearchVal)+
- '" oninput="wSearchVal=this.value;renderWarehouseStock()"></div>'+
+ '" oninput="wSearchVal=this.value;renderWarehousePurchase()"></div>'+
  importCard("warehouse-purchase")+
  '<div>'+list.map(i=>itemRow(i,wQty,"wbump")).join("")+"</div>"+
  '<div class="card"><h2>Preview · Warehouse purchase</h2><pre>'+
@@ -1790,9 +1874,10 @@ function impConfirm(ctx){
   rows.forEach(r=>{
    const dup=d.schedule.some(s=>s.branch===r.branch&&s.date===r.date&&
     String(s.who).trim().toLowerCase()===r.who.trim().toLowerCase()&&s.start===r.start&&s.end===r.end);
-   if(dup){skipped++;return}
+   if(dup||schedOverlap(r.who.trim(),r.date,r.start,r.end)){skipped++;return}
    const rec={id:Date.now()+Math.floor(Math.random()*100000)+added,branch:r.branch,date:r.date,
-    who:r.who.trim(),start:r.start,end:r.end,by:who()};
+    who:r.who.trim(),homeBranch:(staffList().find(x=>sameStaff(x.name,r.who))||{}).branch||r.branch,
+    start:r.start,end:r.end,by:who()};
    d.schedule.push(rec);sync(buildSchedulePayload(rec));added++});
   saveDb(d);schedDate=rows[0].date;
   st.rows=[];st.text="";st.status="";st.thumb="";
@@ -2059,14 +2144,12 @@ function setMaintStatus(s){const d=db(),m=d.maintenance.find(x=>x.id===detailMai
  sync({action:"maintenanceStatus",branch:m.branch,date:today(),by:who(),ref:m.no,status:s});renderAll()}
 
 /* ---- clock: geographic, config placeholders ---- */
-function clockCfg(){const all=window.MIGERA_OPS_BRANCH_GEO||{};return all[branch]||{lat:null,lng:null,radiusM:100}}
-function clockToday(){return db().clock.filter(c=>c.branch===branch&&c.date===today())}
+function clockCfg(b){const all=window.MIGERA_OPS_BRANCH_GEO||{};
+ return all[b||branch]||{lat:null,lng:null,radiusM:100}}
+function clockToday(){return db().clock.filter(c=>(c.clockBranch||c.branch)===branch&&c.date===today())}
 function scheduleToday(){return db().schedule.filter(s=>s.branch===branch&&s.date===today())}
-function mySchedule(name){const n=String(name||who()||"").trim().toLowerCase();if(!n)return null;
- const list=scheduleToday(),exact=list.find(s=>String(s.who).trim().toLowerCase()===n);if(exact)return exact;
- const first=n.replace(/\s+test$/,"").split(/\s+/)[0];
- const byFirst=list.filter(s=>String(s.who).trim().toLowerCase().replace(/\s+test$/,"").split(/\s+/)[0]===first);
- return byFirst.length===1?byFirst[0]:null}
+function mySchedule(name,kind){const shifts=myShiftsToday(name);if(!shifts.length)return null;
+ return pickShift(shifts,kind||"in")}
 function clockTiming(sched,kind,at){if(!sched)return{label:"No schedule",varianceMins:null};
  const target=mins(kind==="out"?sched.end:sched.start),now=mins(at||nowTime());
  if(target==null||now==null)return{label:"",varianceMins:null};
@@ -2100,12 +2183,18 @@ function clockLocHtml(dec){
    dec.state==="inside"?'<p class="small">Inside branch · '+dec.distance+' m men el branch (radius '+dec.radius+' m).</p>':
    '<p class="small">Outside branch · '+dec.distance+' m men el branch (radius '+dec.radius+' m).</p>');
  return '<span class="pill grey">Location ba3d ma n2ara</span>'}
-function renderClock(){$("clockMeta").textContent=today()+" · "+nowTime()+(who()?" · "+who():"")+(isAdmin()?" · Admin · All branches · viewing "+branch:" · "+branch);
+function renderClock(){refreshMyDay();if(isAdmin())refreshStaffFromBackend();
+ $("clockMeta").textContent=today()+" · "+nowTime()+(who()?" · "+who():"")+(isAdmin()?" · Admin · All branches · viewing "+branch:" · Home "+homeBranch()+" · Working "+branch);
  branchSeg("clockBranchSeg","setBranch");
- const cfg=clockCfg(),dec=clockMock?clockMock:clockDecision(cfg,clockPos);
- const recs=clockToday(),sched=scheduleToday(),mine=mySchedule(),unsched=recs.filter(c=>!c.scheduleStart);
- const myRecs=recs.filter(c=>String(c.who).trim().toLowerCase()===String(who()||"").trim().toLowerCase());
- const last=(who()?myRecs:recs).slice(-1)[0],nextKind=last&&last.kind==="in"?"out":"in";
+ const myAll=db().clock.filter(c=>c.date===today()&&sameStaff(c.who,who()))
+  .sort((a,b)=>String(a.at).localeCompare(String(b.at))||String(a.id).localeCompare(String(b.id)));
+ const lastMine=myAll[myAll.length-1],nextKind0=lastMine&&lastMine.kind==="in"?"out":"in";
+ const mine=isAdmin()?mySchedule(who(),nextKind0):mySchedule(who(),nextKind0);
+ const clockBranch=isAdmin()?branch:(mine?mine.branch:homeBranch());
+ const cfg=clockCfg(clockBranch),dec=clockMock?clockMock:clockDecision(cfg,clockPos);
+ const recs=clockToday(),sched=scheduleToday(),unsched=recs.filter(c=>!c.scheduleStart);
+ const myRecs=myAll;
+ const last=lastMine,nextKind=nextKind0;
  const canClock=dec.inside||(STAGING&&clockManual);
  const stateHtml=dec.state==="inside"?'<span class="pill green">&#9679; Inside branch · '+dec.distance+' m</span>'
   :dec.state==="outside"?'<span class="pill red">&#9679; Outside branch · '+dec.distance+' m</span>'
@@ -2116,6 +2205,7 @@ function renderClock(){$("clockMeta").textContent=today()+" · "+nowTime()+(who(
  const entryHtml=(x,showClock)=>{const r=showClock?recs.filter(c=>String(c.who).trim().toLowerCase()===String(x.who).trim().toLowerCase()):[];
    const cin=r.find(c=>c.kind==="in"),cout=r.find(c=>c.kind==="out");
    return '<div class="item"><div class="nm"><b>'+esc(x.who)+'</b><span>'+esc(x.start)+' - '+esc(x.end)+
+    (x.homeBranch&&x.homeBranch!==x.branch?' · Home '+esc(x.homeBranch):"")+
     (showClock?' · In: '+(cin?esc(cin.at):"ba3d")+' · Out: '+(cout?esc(cout.at):"ba3d"):"")+'</span></div>'+
     (isAdmin()?'<button class="btn ghost" style="width:auto;padding:6px 10px" onclick="editSchedule('+x.id+')">Edit</button>'+
     '<button class="btn ghost" style="width:auto;padding:6px 10px" onclick="delSchedule('+x.id+')">Delete</button>':"")+'</div>'};
@@ -2139,7 +2229,14 @@ function renderClock(){$("clockMeta").textContent=today()+" · "+nowTime()+(who(
   (mine&&sel===today()?'<p class="small"><b>Schedule-ak el yom:</b> '+esc(mine.start)+' - '+esc(mine.end)+'</p>':"")+
   (isAdmin()?'<h2>'+(editing?"Edit schedule":"Add schedule")+'</h2>'+
   '<label>Date</label><input id="schedFormDate" type="date" value="'+(editing?editing.date:sel)+'">'+
-  '<label>Esm el staff</label><input id="schedWho" placeholder="Esm el staff" value="'+(editing?esc(editing.who):"")+'">'+
+  '<label>Staff</label><select id="schedWho"><option value="">Ekhtar staff</option>'+
+  staffList().filter(x=>x.active&&x.role!=="admin").slice()
+   .sort((a,b)=>String(a.branch).localeCompare(String(b.branch))||String(a.name).localeCompare(String(b.name)))
+   .map(x=>'<option value="'+esc(x.name)+'" data-home="'+esc(x.branch)+'"'+
+    (editing&&sameStaff(editing.who,x.name)?" selected":"")+'>'+esc(x.name)+' · Home '+esc(x.branch)+'</option>').join("")+
+  (editing&&!staffList().some(x=>sameStaff(x.name,editing.who))?
+   '<option value="'+esc(editing.who)+'" data-home="'+esc(editing.homeBranch||branch)+'" selected>'+esc(editing.who)+'</option>':"")+
+  '</select>'+
   '<div class="rowbtns"><span style="flex:1"><label>Start</label><input id="schedStart" type="time" value="'+(editing?editing.start:"")+'"></span>'+
   '<span style="flex:1"><label>End</label><input id="schedEnd" type="time" value="'+(editing?editing.end:"")+'"></span></div>'+
   '<button class="btn" onclick="addSchedule()">'+(editing?"Save changes":"Add schedule")+'</button>'+
@@ -2149,11 +2246,12 @@ function renderClock(){$("clockMeta").textContent=today()+" · "+nowTime()+(who(
  $("clockBody").innerHTML=
   '<div class="mapbox'+(dec.state==="outside"?" out":"")+'">'+stateHtml+
   '<div class="ring"><span class="dot"></span>'+(dec.state==="outside"?'<span class="me"></span>':"")+"</div>"+
-  '<p class="small"><b>'+esc(branch)+"</b> · Radius "+dec.radius+" m</p></div>"+schedCard+
-  '<div class="card"><p><b>'+esc(who())+'</b> · '+(isAdmin()?"Admin · All branches":esc(session?session.branch:branch)+" · "+esc(role))+'</p>'+
-  (mine?'<p class="small"><b>Shift-ak el yom · '+esc(branch)+':</b> '+esc(mine.start)+' - '+esc(mine.end)+
-   ' · Clock '+nextKind+' halla2: <b>'+esc(clockTiming(mine,nextKind).label)+'</b></p>'
-   :'<p class="small"><b>Ma fi schedule la '+esc(who())+' el yom bel '+esc(branch)+'.</b></p>')+
+  '<p class="small"><b>'+esc(clockBranch)+"</b> · Radius "+dec.radius+" m</p></div>"+schedCard+
+  '<div class="card"><p><b>'+esc(who())+'</b> · '+(isAdmin()?"Admin · All branches":"Home "+esc(homeBranch())+" · Working "+esc(branch)+" · "+esc(role))+'</p>'+
+  (mine?'<p class="small"><b>Shift-ak el yom · '+esc(mine.branch)+':</b> '+esc(mine.start)+' - '+esc(mine.end)+
+   ' · Clock '+nextKind+' halla2: <b>'+esc(clockTiming(mine,nextKind).label)+'</b></p>'+
+   myShiftsToday().filter(x=>x!==mine).map(x=>'<p class="small">'+esc(x.branch)+' '+esc(x.start)+' - '+esc(x.end)+'</p>').join("")
+   :'<p class="small"><b>Ma fi schedule la '+esc(who())+' el yom.</b></p>')+
   '<div style="margin:10px 0">'+clockLocHtml(dec)+'</div>'+
   '<button class="btn ghost" onclick="readClockPos()">Allow location · E2ra el location</button>'+
   (STAGING?'<label style="display:flex;gap:8px;align-items:center;margin-top:10px"><input type="checkbox" style="width:auto" '+(clockManual?"checked":"")+
@@ -2162,17 +2260,28 @@ function renderClock(){$("clockMeta").textContent=today()+" · "+nowTime()+(who(
   '</div>'+
   '<div class="card"><h2>Attendance el yom</h2>'+
   (recs.length?recs.map(c=>'<div class="item"><div class="nm"><b>'+esc(c.who)+' · Clock '+esc(c.kind)+
-   "</b><span>"+esc(c.at)+(c.scheduleStart?" · Schedule "+esc(c.scheduleStart)+"-"+esc(c.scheduleEnd):" · No schedule")+
+   "</b><span>"+esc(c.at)+(c.homeBranch?" · Home "+esc(c.homeBranch):"")+
+   (c.scheduledBranch?" · Scheduled "+esc(c.scheduledBranch):"")+
+   (c.scheduleStart?" · Schedule "+esc(c.scheduleStart)+"-"+esc(c.scheduleEnd):" · No schedule")+
    (c.timing?" · "+esc(c.timing):"")+(c.manual?" · Manual staging":c.distanceM!=null?" · "+c.distanceM+" m":"")+"</span></div>"+
    statusPill(c.inside||c.manual?"done":"open")+'</div><div class="rowbtns"><button class="btn ghost" onclick="copyClockText('+c.id+')">Copy text</button><button class="btn wa" onclick="waClockText('+c.id+')">Open WhatsApp</button></div>').join("")
    :'<p class="small">Ma fi clock el yom ba3d.</p>')+
   (unsched.length?'<p class="small">'+unsched.length+' clock bala schedule.</p>':"")+'</div>'+dataDestHtml()}
-function addSchedule(){if(!isAdmin())return;const name=($("schedWho").value||"").trim(),st=$("schedStart").value,en=$("schedEnd").value,dt=$("schedFormDate").value||schedSel();
- if(!name||!st||!en||!dt){alert("7ot date, esm el staff, start w end.");return}
+function schedOverlap(name,dt,st,en,exceptId){const w=shiftWindow({start:st,end:en});if(!w)return null;
+ return db().schedule.find(x=>x.date===dt&&sameStaff(x.who,name)&&String(x.id)!==String(exceptId||"")&&
+  (()=>{const o=shiftWindow(x);return o&&w[0]<o[1]&&o[0]<w[1]})())||null}
+function addSchedule(){if(!isAdmin())return;const selEl=$("schedWho"),name=(selEl.value||"").trim(),
+ st=$("schedStart").value,en=$("schedEnd").value,dt=$("schedFormDate").value||schedSel();
+ if(!name||!st||!en||!dt){alert("7ot date, staff, start w end.");return}
+ const opt=selEl.options[selEl.selectedIndex];
+ const home=(opt&&opt.dataset&&opt.dataset.home)||
+  ((staffList().find(x=>sameStaff(x.name,name))||{}).branch)||branch;
+ const clash=schedOverlap(name,dt,st,en,editSchedId);
+ if(clash){alert(name+" 3ando schedule "+clash.branch+" "+clash.start+"-"+clash.end+" nafs el wa2t.");return}
  const d=db();let rec;
  if(editSchedId){rec=d.schedule.find(s=>s.id===editSchedId);if(!rec){editSchedId=null;renderClock();return}
-  rec.date=dt;rec.who=name;rec.start=st;rec.end=en;rec.by=who()}
- else{rec={id:Date.now()+Math.floor(Math.random()*1000),branch:branch,date:dt,who:name,start:st,end:en,by:who()};d.schedule.push(rec)}
+  rec.date=dt;rec.who=name;rec.homeBranch=home;rec.start=st;rec.end=en;rec.by=who()}
+ else{rec={id:Date.now()+Math.floor(Math.random()*1000),branch:branch,date:dt,who:name,homeBranch:home,start:st,end:en,by:who()};d.schedule.push(rec)}
  saveDb(d);sync(buildSchedulePayload(rec));schedDate=dt;editSchedId=null;
  toast("Schedule saved · "+name+" "+dt+" "+st+"-"+en);renderClock()}
 function editSchedule(id){if(!isAdmin())return;const rec=db().schedule.find(s=>s.id===id);if(!rec)return;
@@ -2185,7 +2294,8 @@ function copyWeek(dir){if(!isAdmin())return;const mon=mondayOf(schedSel());
  if(!confirm("Copy "+src.length+" schedule men week "+srcMon+" la week "+dstMon+" · "+branch+"?"))return;
  let added=0;src.forEach((x,i)=>{const nd=dAdd(x.date,dir<0?7:7);
   const dup=d.schedule.some(s=>s.branch===branch&&s.date===nd&&String(s.who).toLowerCase()===String(x.who).toLowerCase()&&s.start===x.start&&s.end===x.end);
-  if(dup)return;const rec={id:Date.now()+i*7+Math.floor(Math.random()*1000),branch:branch,date:nd,who:x.who,start:x.start,end:x.end,by:who()};
+  if(dup||schedOverlap(x.who,nd,x.start,x.end))return;
+  const rec={id:Date.now()+i*7+Math.floor(Math.random()*1000),branch:branch,date:nd,who:x.who,homeBranch:x.homeBranch||branch,start:x.start,end:x.end,by:who()};
   d.schedule.push(rec);sync(buildSchedulePayload(rec));added++});
  saveDb(d);schedDate=dstMon;toast(added+" schedule copied la week "+dstMon);renderClock()}
 function delSchedule(id){if(!isAdmin())return;const d=db(),old=d.schedule.find(s=>s.id===id);d.schedule=d.schedule.filter(s=>s.id!==id);
@@ -2205,24 +2315,37 @@ function readClockPos(){
     "Location ma n2ara. Esma7 lal location w jarreb marra tene.";
    renderClock()},
   {enableHighAccuracy:true,timeout:15000,maximumAge:0})}
-function clockTextOf(c){return"Clock "+c.kind+" - "+c.who+"\nBranch: "+c.branch+"\nDate: "+c.date+" "+c.at+(c.scheduleStart?"\nSchedule: "+c.scheduleStart+"-"+c.scheduleEnd:"\nNo schedule")+(c.timing?"\n"+c.timing:"")+(c.distanceM!=null?"\nDistance: "+c.distanceM+" m":"")+(c.manual?"\nManual staging":"")}
+function clockTextOf(c){return"Clock "+c.kind+" - "+c.who+"\nHome: "+(c.homeBranch||c.branch)+
+ "\nScheduled: "+(c.scheduledBranch||c.branch)+"\nClock branch: "+(c.clockBranch||c.branch)+
+ "\nDate: "+c.date+" "+c.at+(c.scheduleStart?"\nSchedule: "+c.scheduleStart+"-"+c.scheduleEnd:"\nNo schedule")+
+ (c.timing?"\n"+c.timing:"")+(c.distanceM!=null?"\nDistance: "+c.distanceM+" m":"")+
+ "\nRadius: "+(c.radiusResult||(c.inside?"inside":"outside"))+(c.manual?"\nManual staging":"")}
 function copyClockText(id){const c=db().clock.find(x=>x.id===id);if(c)copyAny(clockTextOf(c),"Clock text")}
 function waClockText(id){const c=db().clock.find(x=>x.id===id);if(c)wa(clockTextOf(c))}
-function submitClock(kind){const cfg=clockCfg(),dec=clockMock?clockMock:clockDecision(cfg,clockPos);
- const manual=STAGING&&clockManual&&!dec.inside;
- if(!dec.inside&&!manual){alert("Clock bass men da5el el branch. E2ra el location awwal.");return}
- const name=who(),code=staffCode();
+function submitClock(kind){const name=who(),code=staffCode();
  if(!name||!code){alert("Login awwal.");show("login");return}
- const sched=mySchedule(name),timing=clockTiming(sched,kind);
- if(!sched&&!confirm("Ma fi schedule la "+name+" el yom bel "+branch+".\nClock "+kind+" bala schedule? Byitsajjal No schedule."))return;
+ const sched=isAdmin()?null:mySchedule(name,kind);
+ const clockBranch=isAdmin()?branch:(sched?sched.branch:homeBranch());
+ const cfg=clockCfg(clockBranch),dec=clockMock?clockMock:clockDecision(cfg,clockPos);
+ const manual=STAGING&&clockManual&&!dec.inside;
+ if(!dec.inside&&!manual){alert("Clock bass men da5el "+clockBranch+
+  (sched&&sched.branch!==homeBranch()?" · shift-ak el yom "+sched.branch:"")+
+  ". E2ra el location awwal.");return}
+ const timing=clockTiming(sched,kind);
+ if(!sched&&!isAdmin()&&!confirm("Ma fi schedule la "+name+" el yom.\nClock "+kind+
+  " bel home branch "+homeBranch()+" bala schedule? Byitsajjal No schedule."))return;
  if(sched&&timing.varianceMins!=null&&timing.varianceMins<-30&&
   !confirm("Clock "+kind+" "+Math.abs(timing.varianceMins)+" min abel el "+(kind==="out"?"shift end "+sched.end:"shift start "+sched.start)+". Tekammel?"))return;
- const d=db(),rec={id:Date.now(),no:"CLK-"+(1001+d.clock.length),branch:branch,date:today(),who:name,
+ const d=db(),rec={id:Date.now(),no:"CLK-"+(1001+d.clock.length),branch:clockBranch,
+  homeBranch:homeBranch(),scheduledBranch:sched?sched.branch:clockBranch,clockBranch:clockBranch,
+  radiusResult:dec.inside?"inside":"outside",date:today(),who:name,
   kind:kind,at:nowTime(),lat:clockPos?clockPos.lat:null,lng:clockPos?clockPos.lng:null,
   distanceM:dec.distance,radiusM:dec.radius,inside:!!dec.inside,manual:manual,
   accuracyM:clockAccuracy,scheduleStart:sched?sched.start:"",scheduleEnd:sched?sched.end:"",
   varianceMins:timing.varianceMins,timing:timing.label};
- d.clock.push(rec);saveDb(d);toast("Clock "+kind+" · "+rec.at+" · "+timing.label+(manual?" · manual staging":""));
+ d.clock.push(rec);saveDb(d);
+ if(!isAdmin()&&branch!==clockBranch){branch=clockBranch;localStorage.setItem("mo_branch",branch);loadOrderDraft()}
+ toast("Clock "+kind+" · "+clockBranch+" · "+rec.at+" · "+timing.label+(manual?" · manual staging":""));
  sync(buildClockPayload(rec));renderAll()}
 
 /* ---- loyalty scan: link-out only, live staff page untouched ---- */
@@ -2445,17 +2568,37 @@ function dataDestHtml(){return ""}
 /* ---- dashboard (admin) ---- */
 function fetchDash(){const url=(window.MEETUP_OPS_API||"").trim();if(!url){dashError="Backend ma nwasal.";return}
  fetch(url+"?action=dashboard&date="+encodeURIComponent(today()))
-  .then(r=>r.json()).then(r=>{if(r.ok){dashRemote=r;dashError=""}else dashError=r.error||"Error";renderDashboard()})
+  .then(r=>r.json()).then(r=>{if(r.ok){dashRemote=r;dashError="";
+    if(Array.isArray(r.schedule)||Array.isArray(r.attendance)){const d=db();
+     if(Array.isArray(r.schedule)){const refs=new Set(r.schedule.map(x=>x.ref));
+      d.schedule=d.schedule.filter(x=>!(x.date===today()&&refs.has("SCH-"+x.id)));
+      r.schedule.forEach(x=>{if(!d.schedule.some(y=>y.date===x.date&&y.branch===x.branch&&
+        sameStaff(y.who,x.who)&&y.start===x.start&&y.end===x.end))
+       d.schedule.push({id:"srv-"+x.ref,ref:x.ref,branch:x.branch,date:x.date,who:x.who,
+        homeBranch:x.homeBranch||x.branch,start:x.start,end:x.end,by:x.by||""})})}
+     if(Array.isArray(r.attendance))r.attendance.forEach(c=>{
+      if(!d.clock.some(y=>y.no===c.ref))d.clock.push({id:c.ref,no:c.ref,
+       branch:c.clockBranch||c.branch,homeBranch:c.homeBranch||c.branch,
+       scheduledBranch:c.scheduledBranch||c.branch,clockBranch:c.clockBranch||c.branch,
+       date:c.date,who:c.who,kind:c.kind,at:c.at,distanceM:c.distanceM,radiusM:c.radiusM,
+       inside:c.inside,manual:false,scheduleStart:c.scheduleStart||"",
+       scheduleEnd:c.scheduleEnd||"",timing:c.timing||""})});
+     saveDb(d)}}
+   else dashError=r.error||"Error";renderDashboard()})
   .catch(()=>{dashError="Ma wsoulna lal sheets. Check el internet.";renderDashboard()})}
 function attRows(d,b){
  const sched=d.schedule.filter(x=>x.branch===b&&x.date===today());
- const recs=d.clock.filter(x=>x.branch===b&&x.date===today())
-  .slice().sort((a,c)=>String(a.at).localeCompare(String(c.at))||a.id-c.id);
+ const recs=d.clock.filter(x=>(x.scheduledBranch||x.clockBranch||x.branch)===b&&x.date===today())
+  .slice().sort((a,c)=>String(a.at).localeCompare(String(c.at))||String(a.id).localeCompare(String(c.id)));
  const people={};
- sched.forEach(x=>{const k=String(x.who).trim().toLowerCase();
-  people[k]={name:x.who,sched:x,recs:[]}});
- recs.forEach(x=>{const k=String(x.who).trim().toLowerCase();
-  if(!people[k])people[k]={name:x.who,sched:null,recs:[]};people[k].recs.push(x)});
+ sched.forEach(x=>{const k=nameKey(x.who)+"|"+x.start+"-"+x.end;
+  people[k]={name:x.who,homeBranch:x.homeBranch||b,sched:x,recs:[]}});
+ recs.forEach(x=>{let k=Object.keys(people).find(kk=>sameStaff(people[kk].name,x.who)&&
+   people[kk].sched&&x.scheduleStart===people[kk].sched.start);
+  if(!k)k=Object.keys(people).find(kk=>sameStaff(people[kk].name,x.who)&&!people[kk].recs.length);
+  if(!k){k=nameKey(x.who)+"|nosched";
+   if(!people[k])people[k]={name:x.who,homeBranch:x.homeBranch||b,sched:null,recs:[]}}
+  people[k].recs.push(x)});
  return Object.values(people).map(p=>{
   const ins=p.recs.filter(x=>x.kind==="in"),outs=p.recs.filter(x=>x.kind==="out");
   const last=p.recs[p.recs.length-1];
@@ -2464,7 +2607,7 @@ function attRows(d,b){
   if(p.sched&&ins.length&&ins[0].at>p.sched.start){
    const a=ins[0].at.split(":"),c=p.sched.start.split(":");
    late=" · late "+((+a[0]*60+ +a[1])-(+c[0]*60+ +c[1]))+" min"}
-  return{name:p.name,sched:p.sched,firstIn:ins.length?ins[0].at:"",
+  return{name:p.name,homeBranch:p.homeBranch,sched:p.sched,firstIn:ins.length?ins[0].at:"",
    lastOut:outs.length?outs[outs.length-1].at:"",status:status,late:late,
    manual:p.recs.some(x=>x.manual)}})}
 function dashInNowCount(){try{const d=db();
@@ -2502,6 +2645,7 @@ function renderDashboard(){
   const rows=att[b],bin=rows.filter(r=>r.status==="in").length;
   return'<div class="card"><h2>'+b+' <span class="pill '+(bin?"green":"grey")+'">'+bin+' in now</span></h2>'+
    (rows.length?rows.map(r=>'<div class="item"><div class="nm"><b>'+esc(r.name)+'</b><span>'+
+     (r.homeBranch&&r.homeBranch!==b?"Home "+esc(r.homeBranch)+" · ":"")+
      (r.sched?"Schedule "+esc(r.sched.start)+"-"+esc(r.sched.end):"No schedule")+
      (r.firstIn?" · In "+esc(r.firstIn):"")+(r.lastOut?" · Out "+esc(r.lastOut):"")+
      esc(r.late)+(r.manual?" · Manual staging":"")+'</span></div>'+
@@ -2572,10 +2716,11 @@ function renderDashboard(){
 
 
 /* ---- profile / settings ---- */
-function renderProfile(){$("profileMeta").textContent=who()+" · "+(isAdmin()?"Admin · All branches":(session?session.branch:branch)+" · "+role)+(STAGING?" · Staging":"");
+function renderProfile(){$("profileMeta").textContent=who()+" · "+(isAdmin()?"Admin · All branches":"Home "+homeBranch()+" · Working "+branch+" · "+role)+(STAGING?" · Staging":"");
  const q=queue();
  $("\x70rofileBody").innerHTML='<div class="card"><p><b>'+esc(who())+'</b><br><span class="small">'+
- (isAdmin()?"Admin · All branches · all access":esc(session?session.branch:branch)+' · '+esc(role)+" · Branch wa7ad bass")+'</span></p>'+
+ (isAdmin()?"Admin · All branches · all access":"Home "+esc(homeBranch())+" · Working "+esc(branch)+' · '+esc(role))+'</span></p>'+
+ (isAdmin()?"":'<label>Working branch</label><div class="seg" id="pBranchSeg"></div>')+
  (isAdmin()?'<label>Branch</label><div class="seg" id="pBranchSeg"></div>':"")+
  '<button class="btn danger" onclick="logout()">Logout · Switch user</button></div>'+
  staffMgmtHtml()+dataDestHtml()+
@@ -2588,7 +2733,7 @@ function renderProfile(){$("profileMeta").textContent=who()+" · "+(isAdmin()?"A
  (clockCfg().lat==null?"ba3d ma t7addad":"t7addad")+" · Radius "+clockCfg().radiusM+" m</p>"+
  '<button class="btn ghost" onclick="show(\'notif\')">Reminders w notifications</button>'+
  '<button class="btn ghost" onclick="openLoyalty()">Loyalty Scan</button></div>';
- if(isAdmin())branchSeg("pBranchSeg","setBranch")}
+ branchSeg("pBranchSeg","setBranch")}
 
 /* ---- render all / init ---- */
 function renderAll(){renderQueue();renderBadges();
@@ -2644,7 +2789,9 @@ function demoSeed(kind){ /* staging screenshots/tests only, ?demo= */
  if(STAGING&&q.get("demo"))demoSeed(q.get("demo"));
  if(STAGING&&q.get("demo")==="clock-in")clockMock={state:"inside",inside:true,distance:42,radius:100};
  if(STAGING&&q.get("demo")==="clock-out")clockMock={state:"outside",inside:false,distance:380,radius:100};
- const b=q.get("branch");if(BRANCHES.includes(b)){branch=b;localStorage.setItem("mo_branch",b)}
+ const b=q.get("branch");if(BRANCHES.includes(b)&&(!session||isAdmin()||canWorkBranch(b))){
+  branch=b;localStorage.setItem("mo_branch",b)}
+ if(session&&!isAdmin()){applyScheduledBranch();refreshMyDay(true)}
  if(q.get("check"))checkType=q.get("check")==="closing"?"closing":"opening";
  loadOrderDraft();
  const v=q.get("view");
