@@ -397,9 +397,11 @@ function inventoryValidate(counts,items){
  const uncounted=items.filter(i=>counts[i.name]===undefined||counts[i.name]===""||counts[i.name]===null).map(i=>i.name);
  return{ok:uncounted.length===0,counted:items.length-uncounted.length,total:items.length,uncounted:uncounted}}
 function buildOrderPayload(o){return{action:"order",branch:o.branch,date:o.date,by:o.who,ref:o.no,
- items:o.items.map(i=>({item:i.name,category:i.cat,supplier:i.supplier,qty:i.q}))}}
+ items:o.items.map(i=>({item:i.name,category:i.cat,supplier:i.supplier,qty:i.q,
+  unitLbp:costOf(i.name).lbp,unitUsd:costOf(i.name).usd}))}}
 function buildReceivingPayload(o,by,date){const base={action:"receiving",branch:o.branch||o.to,date:date,by:by,
- ref:"RCV-"+o.no,orderRef:o.no,items:o.items.map(x=>({item:x.name,received:x.received}))};
+ ref:"RCV-"+o.no,orderRef:o.no,items:o.items.map(x=>({item:x.name,received:x.received,
+  unitLbp:priceOf(x).lbp,unitUsd:priceOf(x).usd}))};
  if(o.from&&o.to){const tot=transferTotals(Object.assign({},o,{status:"received"}));
   base.from=o.from;base.to=o.to;base.paymentStatus=paymentOf(o);base.totalLbp=tot.lbp;base.totalUsd=tot.usd}
  return base}
@@ -421,8 +423,16 @@ function buildClosingPayload(o,costFn){return{action:"closing",branch:o.branch,d
  petty:(o.pettyLL||o.pettyUSD)?[{supplier:"Petty cash",description:o.pettyNote||"",lbp:o.pettyLL,usd:o.pettyUSD}]:[],
  wastage:(o.wastage||[]).map(w=>({category:w.cat,item:w.name,qty:w.q,reason:w.reason,note:w.note,
   unitLbp:costFn(w.name).lbp,unitUsd:costFn(w.name).usd}))}}
-function buildInventoryPayload(inv){return{action:"inventory",branch:inv.branch,date:inv.date,by:inv.who,ref:inv.no,
- type:inv.type,items:Object.keys(inv.counts).map(name=>({item:name,counted:Number(inv.counts[name])}))}}
+function invLineValue(name,qty){const c=costOf(name);
+ return c.lbp?{lbp:qty*c.lbp,usd:0}:{lbp:0,usd:qty*c.usd}}
+function buildInventoryPayload(inv){const byName={};ITEMS.forEach(i=>byName[i.name]=i);
+ const items=Object.keys(inv.counts).map(name=>{const q=Number(inv.counts[name]),c=costOf(name),v=invLineValue(name,q);
+  return{item:name,category:byName[name]?byName[name].cat:"",unit:byName[name]?(byName[name].unit||""):"",
+   counted:q,unitLbp:c.lbp,unitUsd:c.usd,lineLbp:v.lbp,lineUsd:v.usd}});
+ let tL=0,tU=0;const missing=[];
+ items.forEach(x=>{tL+=x.lineLbp;tU+=x.lineUsd;if(!x.unitLbp&&!x.unitUsd)missing.push(x.item)});
+ return{action:"inventory",branch:inv.branch,date:inv.date,by:inv.who,ref:inv.no,
+  type:inv.type,period:String(inv.date||"").slice(0,7),totalLbp:tL,totalUsd:tU,missingPrice:missing,items:items}}
 function buildMaintenancePayload(m){return{action:"maintenance",branch:m.branch,date:m.date,by:m.who,ref:m.no,
  area:m.area,equipment:m.equipment,issue:m.issue,priority:m.priority,status:m.status,
  photoName:m.photoName||"",hasPhoto:!!m.photo}}
@@ -1457,6 +1467,53 @@ function invTypeLabel(){return invType==="weekly"?"Weekly":invType==="monthend"?
 function invDraft(d){return d.inventory.find(x=>x.branch===branch&&x.type===invType&&x.status==="draft")}
 function lastInv(d){return d.inventory.filter(x=>x.branch===branch&&x.type===invType&&x.status==="submitted").slice(-1)[0]}
 function setInvType(t){invType=t;renderAll()}
+/* ---- jard cost / COGS: admin only. Usage = opening + purchases received
+   + transfers in received - transfers out sent - month-end closing.
+   Usage value = real COGS (sold + recorded waste + theft/unrecorded). ---- */
+let cogsMonth="",cogsResult=null,cogsBusy=false;
+function invValueOf(counts){let lbp=0,usd=0;const missing=[];
+ Object.keys(counts||{}).forEach(name=>{const v=invLineValue(name,Number(counts[name])||0);
+  lbp+=v.lbp;usd+=v.usd;const c=costOf(name);if(!c.lbp&&!c.usd)missing.push(name)});
+ return{lbp:lbp,usd:usd,missing:missing}}
+function invCostCardHtml(counts){if(!isAdmin())return"";
+ const t=invValueOf(counts);
+ const label=invType==="opening"?"Opening value":invType==="monthend"?"Closing value":"Jard value";
+ return '<div class="card"><h2>'+label+' · '+esc(branch)+'</h2><p><b>'+esc(moneyPair(t.lbp,t.usd))+'</b></p>'+
+  (t.missing.length?'<p class="small">Bala price ('+t.missing.length+'): '+esc(t.missing.slice(0,12).join(", "))+
+   (t.missing.length>12?" ...":"")+'</p>':"")+"</div>"}
+function cogsCardHtml(){if(!isAdmin()||invType!=="monthend")return"";
+ if(!cogsMonth)cogsMonth=today().slice(0,7);
+ let body="";
+ if(cogsBusy)body='<p class="small">...</p>';
+ else if(cogsResult&&cogsResult.error)body='<p class="small">'+esc(cogsResult.error)+'</p>';
+ else if(cogsResult){const r=cogsResult,t=r.totals||{};
+  body='<p class="small">Opening '+esc(r.openingRef||"-")+" · "+esc(r.openingDate||"")+
+   ' · Closing '+esc(r.closingRef||"-")+" · "+esc(r.closingDate||"")+'</p>'+
+   '<p>Opening: <b>'+esc(moneyPair(t.openingLbp,t.openingUsd))+'</b><br>'+
+   'Purchases received: <b>'+esc(moneyPair(t.purchasesLbp,t.purchasesUsd))+'</b><br>'+
+   'Transfers in: <b>'+esc(moneyPair(t.transfersInLbp,t.transfersInUsd))+'</b><br>'+
+   'Transfers out: <b>'+esc(moneyPair(t.transfersOutLbp,t.transfersOutUsd))+'</b><br>'+
+   'Closing: <b>'+esc(moneyPair(t.closingLbp,t.closingUsd))+'</b></p>'+
+   '<p>COGS · usage: <b>'+esc(moneyPair(t.usageLbp,t.usageUsd))+'</b><br>'+
+   'Waste recorded: <b>'+esc(moneyPair(t.wasteLbp,t.wasteUsd))+'</b><br>'+
+   'Sold + theft / unrecorded: <b>'+esc(moneyPair(t.unexplainedLbp,t.unexplainedUsd))+'</b></p>'+
+   ((r.missingPrice&&r.missingPrice.length)?'<p class="small">Bala price ('+r.missingPrice.length+'): '+
+    esc(r.missingPrice.slice(0,12).join(", "))+'</p>':"")+
+   ((r.negative&&r.negative.length)?'<p class="small">Usage negative, check count/receiving: '+
+    esc(r.negative.slice(0,12).join(", "))+'</p>':"")+
+   ((r.top&&r.top.length)?'<p class="small">'+r.top.map(x=>esc(x.item)+": "+x.usageQty+
+    " = "+esc(moneyPair(x.usageLbp,x.usageUsd))).join("<br>")+'</p>':"")}
+ return '<div class="card"><h2>COGS · '+esc(branch)+'</h2>'+
+  '<div class="rowbtns"><input type="month" value="'+esc(cogsMonth)+
+  '" onchange="cogsMonth=this.value;cogsResult=null;renderInventory()">'+
+  '<button class="btn" onclick="loadCogs()">COGS el shahr</button></div>'+body+"</div>"}
+function loadCogs(){if(cogsBusy)return;cogsBusy=true;cogsResult=null;renderInventory();
+ postPayload({action:"cogs",branch:branch,month:cogsMonth||today().slice(0,7),
+  date:today(),by:who(),code:staffCode(),adminCode:staffCode()})
+ .then(r=>{cogsBusy=false;
+   cogsResult=(r&&r.ok)?r:{error:(r&&r.error)?String(r.error):"COGS ma rja3. Backend jdid lazem yetna77a."};
+   renderInventory()})
+ .catch(e=>{cogsBusy=false;cogsResult={error:"COGS ma wosol: "+e.message};renderInventory()})}
 function renderInventory(){$("invMeta").textContent=identityLine()+" · "+today()+" · "+invTypeLabel();
  ["weekly","monthend","opening"].forEach(t=>$("inv-"+t).classList.toggle("on",invType===t));
  const d=db(),draft=invDraft(d),last=lastInv(d),counts=draft?draft.counts:{};
@@ -1467,6 +1524,7 @@ function renderInventory(){$("invMeta").textContent=identityLine()+" · "+today(
   v.counted+" / "+v.total+' counted</span><div class="prog"><i style="width:'+Math.round(v.counted/v.total*100)+'%"></i></div>'+
   '<div class="tabs">'+availCats.map(c=>'<button class="'+(invCat===c?"on":"")+'" onclick="invCat=\''+
    esc(c).replace(/'/g,"\\'")+'\';renderInventory()">'+(c||"Kel shi")+"</button>").join("")+"</div>"+
+  invCostCardHtml(counts)+cogsCardHtml()+
   '<input type="search" id="invSearch" placeholder="Item..." oninput="renderInvItems()" style="margin-bottom:8px">'+
   importCard('jard')+'<div id="invItems"></div>'+
   '<div class="rowbtns"><button class="btn ghost" onclick="saveInvDraft(true)">Save draft</button>'+
@@ -1490,8 +1548,10 @@ function renderInvItems(){const el=$("invItems");if(!el)return;
  let html="",cur="";
  list.forEach(i=>{if(i.cat!==cur){cur=i.cat;html+='<div class="invcat">'+esc(cur)+"</div>"}
   const c=counts[i.name];
+  const cc=costOf(i.name),lv=c==null?null:invLineValue(i.name,Number(c)||0);
   html+='<div class="item"><div class="nm"><b>'+esc(i.name)+"</b><span>"+esc(i.cat)+(i.unit?" · "+esc(i.unit):"")+
-   (last&&last.counts[i.name]!=null?" · Last "+last.counts[i.name]:"")+'</span></div>'+
+   (last&&last.counts[i.name]!=null?" · Last "+last.counts[i.name]:"")+
+   (isAdmin()?(" · @ "+esc(costText(i.name))+(lv?" = "+esc(moneyPair(lv.lbp,lv.usd)):"")):"")+'</span></div>'+
    '<input class="countin'+(c==null?" uncounted":"")+'" type="number" inputmode="decimal" min="0" step="any" data-inv="'+esc(i.name)+
    '" value="'+(c==null?"":c)+'" placeholder="—" onchange="invCountsFromDom();renderInventory()"></div>'});
  el.innerHTML=html}
@@ -1500,7 +1560,11 @@ function invTextOf(x){const counts=x.counts||{};
  let out="Jard "+invLabelOf(x.type)+" - "+x.branch+" - "+x.date+(x.who?" - "+x.who:"")+"\n",cur="";
  ITEMS.forEach(i=>{if(counts[i.name]==null)return;
   if(i.cat!==cur){cur=i.cat;out+="\n"+cur+":\n"}
-  out+=i.name+": "+counts[i.name]+(i.unit?" "+i.unit:"")+"\n"});
+  out+=i.name+": "+counts[i.name]+(i.unit?" "+i.unit:"")+
+   (isAdmin()?(" @ "+costText(i.name)+" = "+moneyPair(invLineValue(i.name,Number(counts[i.name])||0).lbp,
+     invLineValue(i.name,Number(counts[i.name])||0).usd)):"")+"\n"});
+ if(isAdmin()){const t=invValueOf(counts);out+="\nTotal: "+moneyPair(t.lbp,t.usd)+
+  (t.missing.length?"\nBala price: "+t.missing.join(", "):"")}
  return out.trim()}
 function invText(){const draft=invCountsFromDom();return invTextOf(draft)}
 function copyInvRecord(id){const x=db().inventory.find(y=>y.id===id);if(x)copyAny(invTextOf(x),"Jard text")}
