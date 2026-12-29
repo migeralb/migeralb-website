@@ -208,11 +208,6 @@ nav button.scanbtn .disc{width:58px;height:58px;border-radius:50%;background:var
  <div class="card" style="text-align:center">
   <div class="scanframe">&#9638;</div>
   <button class="btn green" onclick="openLoyalty()">Eftah Loyalty App · Scan / Stamp</button>
-  <p class="small" id="loyaltyUrlText"></p>
-  <label>Card code · ba3den hon</label>
-  <div class="codefield"><span class="lock" aria-hidden="true">&#128274;</span><input id="cardCode" type="password" disabled placeholder="Card code" aria-label="Card code"><button type="button" class="eye" disabled aria-label="Show code" aria-pressed="false" onclick="toggleCode('cardCode',this)">&#128065;</button></div>
-  <div class="rowbtns"><button class="btn ghost" disabled>Scan hon · ba3den</button>
-  <button class="btn ghost" disabled>Stamp hon · ba3den</button></div>
  </div>
 </section>
 
@@ -517,7 +512,7 @@ function paymentCardHtml(t){return '<div class="card"><h2>Payment · '+esc(t.to)
  (isAdmin()?(paymentOf(t)==="paid"
    ?'<button class="btn ghost" onclick="markTransferPaid('+t.id+',0)">Mark unpaid</button>'
    :'<button class="btn green" onclick="markTransferPaid('+t.id+',1)">Mark paid</button>')
-  :'<p class="small">El admin (Elie / George / Michel) bya3mel paid bas yousal el dafe3.</p>')+"</div>"}
+  :"")+"</div>"}
 function supplierGroups(items){const g={};items.forEach(i=>{const s=i.supplier||"Supplier: confirm ma3 George";
  (g[s]=g[s]||[]).push(i)});return g}
 
@@ -541,7 +536,7 @@ window.addEventListener("online",()=>{renderQueue();flushQueue()});
 window.addEventListener("offline",renderQueue);
 function renderQueue(){const n=queue().length,off=!navigator.onLine;
  $("queueBanner").innerHTML=(off?'<div class="banner off">Offline. El shoghol byedal 3al telephone w byerja3 yenba3at.</div>':"")+
-  (n?'<div class="banner">&#9203; '+n+" waiting"+(STAGING?" (staging, ma byerou7 3al sheet)":"")+
+  (n?'<div class="banner">&#9203; '+n+" waiting"+
    ' <button class="btn ghost" style="width:auto;min-height:36px;padding:6px 14px;margin:0 0 0 auto" onclick="show(\'profile\')">Shouf</button></div>':"")}
 
 
@@ -572,8 +567,8 @@ function logout(){session=null;role="staff";sessionStorage.removeItem("mo_sessio
 function renderLogin(){clearCodeFields();$("demoCodes").innerHTML=STAGING?
  '<h2>Staging demo codes · TEST ONLY</h2><p class="small">Admin: Elie 9001 · George 9002 · Michel 9003<br>'+
  'Staff: Sara TEST Kaslik 1111 · Karim TEST Dekwaneh 2222 · Maya TEST Jounieh 3333<br>'+
- 'Real codes: backend sheet Config / Staff tab, never hon.</p>':
- '<p class="small">Code men George / Elie.</p>'}
+ '</p>':
+ ''}
 function doLogin(){const code=($("loginCode").value||"").trim();
  if(!code){$("loginMsg").textContent="7ot el code awwal.";return}
  if(STAGING){const u=staffList().find(x=>x.active&&String(x.code)===code);
@@ -594,7 +589,7 @@ function staffMgmtHtml(){if(!isAdmin())return "";
    '</span></div><button class="btn ghost" style="width:auto;padding:6px 10px" onclick="editStaff(\''+esc(x.code)+'\')">Edit</button></div>').join("")}).join("");
  const e=staffEditId?list.find(x=>String(x.code)===String(staffEditId)):null;
  return '<div class="card"><h2>Staff w codes</h2>'+
- (STAGING?'<p class="small">Staging: el list 3a hal telephone bass. Live: Staff tab bel sheet, el admin byidabbir hon w byerou7 3al backend.</p>':"")+
+ 
  rows+importCard('staff')+
  '<label>Esm el staff</label><input id="st_name" value="'+esc(e?e.name:"")+'" placeholder="Esm el staff">'+
  '<label>Branch</label><select id="st_branch">'+BRANCHES.concat(["All"]).map(b=>'<option '+(e&&e.branch===b?"selected":"")+'>'+b+'</option>').join("")+'</select>'+
@@ -855,7 +850,7 @@ function renderOrderHistory(){const d=db();
   list.map(orderBox).join("")+tr.map(t=>'<button class="mrow" onclick="openTransfer('+t.id+')"><span class="ic">&#8646;</span><span style="flex:1"><b>'+
    esc(t.no)+" · "+esc(t.from)+" la "+esc(t.to)+"</b><small>"+esc(t.date)+" · "+t.items.length+" items · "+esc(transferTotalText(t))+
    " · "+esc(t.to)+" btidfa3 la "+esc(t.from)+"</small></span>"+statusPill(t.status)+" "+paymentPill(t)+"</button>").join("")
-  :'<div class="card empty"><div class="big">&#128203;</div><b>Ma fi orders ba3d</b>Awwal order byebayyen hon.</div>'}
+  :'<div class="card empty"><div class="big">&#128203;</div><b>Ma fi orders ba3d</b></div>'}
 function openOrder(id){detailOrderId=id;show("orderdetail")}
 function openTransfer(id){detailOrderId="t"+id;show("orderdetail")}
 function renderOrderDetail(){const d=db();let o=null,isT=false;
@@ -903,8 +898,8 @@ function renderReceiving(){const d=db();let h="";
    t.items.map(x=>'<p class="small">'+esc(transferLineText(x,payableQty(t,x)))+"</p>").join("")+
    histBtns("copyOrderText("+t.id+",1)","waOrderText("+t.id+",1)")+
    (isAdmin()?'<button class="btn green" onclick="markTransferPaid('+t.id+',1)">Mark paid</button>'
-    :'<p class="small">El admin bya3mel paid bas yousal el dafe3.</p>')+"</div>"});
- $("orderTabBody").innerHTML=h||'<div class="card empty"><div class="big">&#10003;</div><b>Ma fi shi la el receiving</b>Bas yousal order aw transfer, byebayyen hon.</div>'}
+    :"")+"</div>"});
+ $("orderTabBody").innerHTML=h||'<div class="card empty"><div class="big">&#10003;</div><b>Ma fi shi la el receiving</b></div>'}
 function confirmRecv(kind,id){const d=db();
  const o=kind==="o"?d.orders.find(x=>x.id===id):d.transfers.find(x=>x.id===id);if(!o)return;
  o.items.forEach((x,i)=>{x.received=parseFloat($("recv-"+kind+"-"+id+"-"+i).value)||0});
@@ -974,7 +969,7 @@ async function transferPhoto(input){
 function importPreviewHtml(){
  if(!tImportRows.length)return"";
  const opts='<option value="">Ekhtar item...</option>'+ITEMS.map(i=>'<option value="'+esc(i.name)+'">'+esc(i.name)+'</option>').join("");
- return'<div class="card"><h2>Preview el import</h2><p class="small">Kaslik la '+esc(tTo)+' · zabbett el item wel quantity, emsa7 ayya satr ghalat, ba3den confirm.</p>'+
+ return'<div class="card"><h2>Preview el import</h2><p class="small">Kaslik la '+esc(tTo)+'</p>'+
  tImportRows.map((r,i)=>'<div class="importrow'+(r.name?"":" unknown")+'"><div class="importraw">'+esc(r.raw)+
   (r.name?"":' · <b>ma t3arraf, ekhtar:</b>')+'</div><div><label>Item</label><select onchange="setImportRow('+i+',\'name\',this.value)">'+
   opts.replace('value="'+esc(r.name)+'"','value="'+esc(r.name)+'" selected')+'</select></div>'+
@@ -984,7 +979,7 @@ function importPreviewHtml(){
 function renderTransfer(){
  $("orderTabBody").innerHTML='<div class="card" style="padding-top:18px"><h2>Transfer men Kaslik</h2><label>La ayya branch?</label>'+
  '<div class="seg">'+["Dekwaneh","Jounieh"].map(b=>'<button class="'+(tTo===b?"on":"")+'" onclick="tTo=\''+b+'\';renderTransfer()">'+b+"</button>").join("")+"</div>"+
- '</div>'+'<div class="card"><label>Category</label><div class="tabs" id="transferCats">'+cats().map(c=>'<button class="'+(tCat===c?"on":"")+'" onclick="tCat=\''+esc(c).replace(/'/g,"\\'")+'\';renderTransfer()">'+(c||"Kel shi")+"</button>").join("")+'</div><label>Aw fattesh item item</label><input type="search" id="tSearch" placeholder="Item..." value="'+esc(tSearchVal)+'" oninput="tSearchVal=this.value;renderTransferItems()"></div>'+importCard('transfer')+
+ '</div>'+'<div class="card"><label>Category</label><div class="tabs" id="transferCats">'+cats().map(c=>'<button class="'+(tCat===c?"on":"")+'" onclick="tCat=\''+esc(c).replace(/'/g,"\\'")+'\';renderTransfer()">'+(c||"Kel shi")+"</button>").join("")+'</div><label>Search</label><input type="search" id="tSearch" placeholder="Item..." value="'+esc(tSearchVal)+'" oninput="tSearchVal=this.value;renderTransferItems()"></div>'+importCard('transfer')+
  '<div id="tItems"></div><div class="card"><pre id="tPreview">Ma fi shi ba3d.</pre>'+
  '<button class="btn" onclick="createTransfer()">Eb3at transfer (in transit)</button>'+
  '<button class="btn wa" onclick="wa(transferTextOf({no:\'(draft)\',from:\'Kaslik\',to:tTo,date:today(),who:who(),status:\'transit\',paymentStatus:\'unpaid\',items:lines(tQty)}))">Eb3at 3al WhatsApp</button></div>';
@@ -1010,15 +1005,15 @@ function createTransfer(){const items=lines(tQty);if(!items.length){alert("7ot q
    Nothing is added/submitted before confirm. Submit stays system-only. */
 const IMP={};
 const IMP_CFG={
- order:{t:"Import el order",h:"Elza2 lista WhatsApp, aw 7ot screenshot / photo / PDF / Excel / CSV. Preview la tzabbet abel ma tzid 3al order.",ph:"5 x Croissant Cheese\nCroissant Chocolate 3\nWater 2",confirm:"Confirm w zid 3al order"},
- transfer:{t:"Import el transfer",h:"Elza2 lista WhatsApp, aw 7ot screenshot / photo / PDF / Excel / CSV. Preview la tzabbet abel ma tzid 3al transfer.",ph:"5 x Croissant Cheese\nCroissant Chocolate 3\n2 x Water",confirm:"Confirm w zid 3al transfer"},
- jard:{t:"Import el Jard",h:"Elza2 el counts, aw 7ot screenshot / photo / PDF / Excel / CSV. El quantity hon hiyye el count el mawjoud (0 = ma fi). Preview la tzabbet abel ma yenzal 3al Jard.",ph:"Croissant Cheese: 12\nWater 24\nMilk: 0",confirm:"Confirm w nazzel 3al Jard"},
- schedule:{t:"Import el schedule",h:"Elza2 schedule WhatsApp, aw 7ot screenshot / photo / PDF / Excel / CSV. Kel satr: esm, date aw nhar, start-end, branch eza mawjoud. Bala date = el nhar el m5tar fo2. Preview la tzabbet abel ma yenzad.",ph:"Sara 2026-12-29 08:00-16:00 Kaslik\nKarim Tue 9-17 Dekwaneh\nMaya 30/12 07:30-15:30",confirm:"Confirm w zid el schedule"},
- maint:{t:"Import maintenance",h:"Elza2 requests WhatsApp, aw 7ot screenshot / photo / PDF / Excel / CSV. Kel satr request: equipment | issue | priority | area. Preview la tzabbet, el confirm bya3mel requests open bel system.",ph:"Espresso machine | steam da3if | urgent | Bar\nFridge | ma 3am ybarred | normal | Kitchen",confirm:"Confirm w a3mel el requests"},
- checklist:{t:"Import el checklist",h:"Elza2 checklist WhatsApp, aw 7ot screenshot / photo / PDF / Excel / CSV. El satr el m3allam ✓ aw [x] byit3allam done. Preview la tzabbet abel ma yit3allam.",ph:"[x] El machine jehze w naddafe\n✓ El halib w el dates\n[ ] POS w el cash jehzin",confirm:"Confirm w 3allim el checklist"},
- closing:{t:"Import el closing",h:"Elza2 closing WhatsApp, aw 7ot screenshot / photo / PDF / Excel / CSV men el POS. Fields label: value, w wastage ta7t satr Wastage:. Preview la tzabbet abel ma yenzal 3al draft, ma byitba3at shi.",ph:"Net sales LL: 12500000\nCash USD: 120\nADT: 85\nWastage:\n2 x Croissant Cheese expired",confirm:"Confirm w nazzel 3al closing draft"},
- staff:{t:"Import staff w codes",h:"Elza2 lista staff, aw 7ot screenshot / photo / PDF / Excel / CSV. Kel satr: esm | code | branch. Admin bass Elie / George / Michel. Preview la tzabbet abel ma yenzado.",ph:"Sara | 1234 | Kaslik\nKarim | 2345 | Dekwaneh",confirm:"Confirm w zid el staff"}};
-function impCfg(ctx){return IMP_CFG[ctx]||{t:"Import el receiving",h:"Elza2 lista el receiving, aw 7ot screenshot / photo / PDF / Excel / CSV. Preview la tzabbet abel ma yenzal 3al received quantities.",ph:"Croissant Cheese 5\nWater 2",confirm:"Confirm w nazzel el received"}}
+ order:{t:"Import el order",h:"",ph:"5 x Croissant Cheese\nCroissant Chocolate 3\nWater 2",confirm:"Confirm w zid 3al order"},
+ transfer:{t:"Import el transfer",h:"",ph:"5 x Croissant Cheese\nCroissant Chocolate 3\n2 x Water",confirm:"Confirm w zid 3al transfer"},
+ jard:{t:"Import el Jard",h:"",ph:"Croissant Cheese: 12\nWater 24\nMilk: 0",confirm:"Confirm w nazzel 3al Jard"},
+ schedule:{t:"Import el schedule",h:"",ph:"Sara 2026-12-29 08:00-16:00 Kaslik\nKarim Tue 9-17 Dekwaneh\nMaya 30/12 07:30-15:30",confirm:"Confirm w zid el schedule"},
+ maint:{t:"Import maintenance",h:"",ph:"Espresso machine | steam da3if | urgent | Bar\nFridge | ma 3am ybarred | normal | Kitchen",confirm:"Confirm w a3mel el requests"},
+ checklist:{t:"Import el checklist",h:"",ph:"[x] El machine jehze w naddafe\n✓ El halib w el dates\n[ ] POS w el cash jehzin",confirm:"Confirm w 3allim el checklist"},
+ closing:{t:"Import el closing",h:"",ph:"Net sales LL: 12500000\nCash USD: 120\nADT: 85\nWastage:\n2 x Croissant Cheese expired",confirm:"Confirm w nazzel 3al closing draft"},
+ staff:{t:"Import staff w codes",h:"",ph:"Sara | 1234 | Kaslik\nKarim | 2345 | Dekwaneh",confirm:"Confirm w zid el staff"}};
+function impCfg(ctx){return IMP_CFG[ctx]||{t:"Import el receiving",h:"",ph:"Croissant Cheese 5\nWater 2",confirm:"Confirm w nazzel el received"}}
 function impState(ctx){if(!IMP[ctx])IMP[ctx]={text:"",rows:[],status:"",thumb:"",busy:false};return IMP[ctx]}
 function impRerender(ctx){
  if(ctx==="order"||ctx==="transfer"||ctx.startsWith("recv:"))renderOrders();
@@ -1030,7 +1025,7 @@ function impRerender(ctx){
  else if(ctx==="staff")renderProfile();
  else renderAll()}
 function importCard(ctx){const st=impState(ctx),c=impCfg(ctx),id="imp-"+ctx.replace(/[^a-z0-9]/gi,"-");
- return '<div class="card"><h2>'+esc(c.t)+'</h2><p class="small">'+esc(c.h)+'</p>'+
+ return '<div class="card"><h2>'+esc(c.t)+'</h2>'+
  '<textarea id="'+id+'" rows="5" placeholder="'+esc(c.ph)+'" oninput="impState(\''+ctx+'\').text=this.value">'+esc(st.text)+'</textarea>'+
  '<div class="rowbtns"><button class="btn ghost" onclick="impRead(\''+ctx+'\')">E2ra el lista</button>'+
  '<label class="btn ghost filebtn" style="margin:0">'+(st.busy?"3am ne2ra...":"Photo / PDF / Excel")+
@@ -1107,7 +1102,7 @@ function impPreviewHtml(ctx){const st=impState(ctx);if(!st.rows.length)return ""
    '<span><label>Branch</label><select onchange="impSet(\'staff\','+i+',\'branch\',this.value)">'+impOpts(BRANCHES.concat(["All"]),r.branch)+'</select></span></div></div>').join("");
  }
  return '<h2 style="margin-top:16px">Preview el import · '+st.rows.length+' satr</h2>'+
-  '<p class="small">Zabbett, emsa7 ayya satr ghalat, ba3den confirm. Ma byenzad shi abel el confirm.</p>'+body+
+  body+
   '<button class="btn green" onclick="impConfirm(\''+ctx+'\')">'+esc(c.confirm)+'</button>'}
 /* --- text preprocessing: CSV/TSV/Excel rows -> readable lines --- */
 function impCells(line){
@@ -1617,10 +1612,10 @@ function clockLocHtml(dec){
  if(clockLocStatus==="reading")return '<span class="pill">Reading location...</span>';
  if(clockLocStatus==="error")return '<span class="pill red">Location error</span><p class="small">'+esc(clockLocMsg)+'</p>';
  if(clockPos)return '<span class="pill green">Location read'+(clockAccuracy!=null?" · accuracy "+Math.round(clockAccuracy)+" m":"")+'</span>'+
-  (dec.state==="unset"?'<p class="small">Branch coordinates ba3d ma t7addado, distance ma byin7asab. Staging: confirm manual ta7t.</p>':
+  (dec.state==="unset"?'<p class="small">Branch location ba3d ma t7addad</p>':
    dec.state==="inside"?'<p class="small">Inside branch · '+dec.distance+' m men el branch (radius '+dec.radius+' m).</p>':
    '<p class="small">Outside branch · '+dec.distance+' m men el branch (radius '+dec.radius+' m).</p>');
- return '<span class="pill grey">Location ba3d ma n2ara</span><p class="small">Ekbas Allow location, w ekhtar Allow bel telephone.</p>'}
+ return '<span class="pill grey">Location ba3d ma n2ara</span>'}
 function renderClock(){$("clockMeta").textContent=today()+" · "+nowTime()+(who()?" · "+who():"")+(isAdmin()?" · Admin · All branches · viewing "+branch:" · "+branch);
  branchSeg("clockBranchSeg","setBranch");
  const cfg=clockCfg(),dec=clockMock?clockMock:clockDecision(cfg,clockPos);
@@ -1650,8 +1645,7 @@ function renderClock(){$("clockMeta").textContent=today()+" · "+nowTime()+(who(
   :'<p class="small">Ma fi coverage, ma fi schedule hal nhar.</p>';
  const editing=editSchedId?db().schedule.find(x=>x.id===editSchedId):null;
  const schedCard='<div class="card"><h2>Schedule · weekly</h2>'+
-  (isAdmin()?'<p class="small"><b>Admin:</b> Elie / George / Michel fina na3mel w n3addel el schedule hon, la ayya branch w ayya date.</p>'
-   :'<p class="small"><b>Read-only la el staff:</b> btshouf schedule branch-ak bass. Elie / George / Michel bass bya3mlo w by3addlo el schedule.</p>')+
+
   '<label>Date</label><input id="schedDatePick" type="date" value="'+sel+'" onchange="setSchedDate(this.value)">'+
   '<div class="rowbtns"><button class="btn ghost" onclick="moveWeek(-1)">← Week</button>'+
   '<button class="btn ghost" onclick="setSchedDate(today())">Today</button>'+
@@ -1675,14 +1669,13 @@ function renderClock(){$("clockMeta").textContent=today()+" · "+nowTime()+(who(
   '<div class="card"><p><b>'+esc(who())+'</b> · '+(isAdmin()?"Admin · All branches":esc(session?session.branch:branch)+" · "+esc(role))+'</p>'+
   (mine?'<p class="small"><b>Shift-ak el yom · '+esc(branch)+':</b> '+esc(mine.start)+' - '+esc(mine.end)+
    ' · Clock '+nextKind+' halla2: <b>'+esc(clockTiming(mine,nextKind).label)+'</b></p>'
-   :'<p class="small"><b>Ma fi schedule la '+esc(who())+' el yom bel '+esc(branch)+'.</b> '+
-    'El clock byotlob confirm bala schedule, w byitsajjal "No schedule". Elie / George / Michel bya3mlo el schedule.</p>')+
+   :'<p class="small"><b>Ma fi schedule la '+esc(who())+' el yom bel '+esc(branch)+'.</b></p>')+
   '<div style="margin:10px 0">'+clockLocHtml(dec)+'</div>'+
   '<button class="btn ghost" onclick="readClockPos()">Allow location · E2ra el location</button>'+
   (STAGING?'<label style="display:flex;gap:8px;align-items:center;margin-top:10px"><input type="checkbox" style="width:auto" '+(clockManual?"checked":"")+
    ' onchange="clockManual=this.checked;renderClock()"> Ana bel branch (staging test, manual confirm)</label>':"")+
   '<button class="btn green" '+(canClock?"":"disabled")+' onclick="submitClock(\''+nextKind+'\')">Clock '+nextKind+"</button>"+
-  (canClock?"":'<p class="small">El clock byifta7 bass lama el location yikoun inside el branch'+(STAGING?", aw manual confirm bel staging.":".")+'</p>')+'</div>'+
+  '</div>'+
   '<div class="card"><h2>Attendance el yom</h2>'+
   (recs.length?recs.map(c=>'<div class="item"><div class="nm"><b>'+esc(c.who)+' · Clock '+esc(c.kind)+
    "</b><span>"+esc(c.at)+(c.scheduleStart?" · Schedule "+esc(c.scheduleStart)+"-"+esc(c.scheduleEnd):" · No schedule")+
@@ -1750,7 +1743,7 @@ function submitClock(kind){const cfg=clockCfg(),dec=clockMock?clockMock:clockDec
 
 /* ---- loyalty scan: link-out only, live staff page untouched ---- */
 function renderScan(){$("scanMeta").textContent=identityLine();
- $("loyaltyUrlText").textContent=LOYALTY_STAFF_URL}
+ }
 function openLoyalty(){window.open(LOYALTY_STAFF_URL,"_blank")}
 
 /* ---- checklists ---- */
@@ -1808,12 +1801,12 @@ function renderClosing(){$("closingMeta").textContent=identityLine();
  '<input type="date" id="cDate" value="'+date+'" onchange="renderClosing()">'+
  '<div class="grid2 money">'+CFIELDS.map(f=>'<div><label>'+f[1]+'</label><input type="number" inputmode="decimal" id="c_'+f[0]+
   '" value="'+(o&&o[f[0]]?o[f[0]]:"")+'" oninput="calcClosing()"></div>').join("")+"</div>"+
- '<label>Petty details (supplier / reason, kel wahad 3a satr)</label>'+
+ '<label>Petty details</label>'+
  '<textarea id="c_pettyNote" rows="2">'+esc(o?o.pettyNote||"":"")+"</textarea>"+
  '<div class="totalbox" id="cSalesBox"></div><div class="totalbox" id="cDrawerBox"></div></div>'+
  importCard('closing')+'<div class="card"><h2>Wastage el yom</h2>'+
  '<label class="check" id="wNoneBox"><input type="checkbox" id="w_none" onchange="toggleNoWaste()">'+
- "<span><b>Ma fi wastage el yom</b><small>Zero waste, confirm bass</small></span></label>"+
+ "<span><b>Ma fi wastage el yom</b></span></label>"+
  '<div id="wForm"><div class="seg orange"><button id="w-food" onclick="setWasteCat(\'Food\')">Food</button>'+
  '<button id="w-drinks" onclick="setWasteCat(\'Drinks\')">Drinks</button></div>'+
  '<label>Item</label><select id="w_item"></select><div class="grid2">'+
@@ -1823,7 +1816,7 @@ function renderClosing(){$("closingMeta").textContent=identityLine();
  "<option>Customer return</option><option>Other</option></select></div></div>"+
  '<label>Note</label><input id="w_note"><button class="btn ghost" onclick="addWaste()">+ Zid wastage</button></div>'+
  '<div id="wList"></div><div class="totalbox" id="wTotal"></div></div>'+
- '<div class="card"><label>Note (far2, meshkle, shi na2es)</label><textarea id="c_note" rows="2">'+esc(o?o.note||"":"")+"</textarea>"+
+ '<div class="card"><label>Note</label><textarea id="c_note" rows="2">'+esc(o?o.note||"":"")+"</textarea>"+
  '<pre id="cPreview"></pre><div class="rowbtns"><button class="btn ghost" onclick="saveClosingDraft(true)">Save draft</button>'+
  '<button class="btn" onclick="submitClosing()">Submit closing</button></div>'+
  '<button class="btn wa" onclick="wa(closingTextOf(closingData()))">Eb3at 3al WhatsApp</button></div>'+
@@ -1832,12 +1825,12 @@ function renderClosing(){$("closingMeta").textContent=identityLine();
  waste=o&&o.wastage?o.wastage.slice():[];noWaste=!!(o&&o.noWaste);
  renderWaste();calcClosing();renderClosingHistory()}
 function correctionCard(){return'<div class="card"><h2>Correction la closing submitted</h2>'+
- '<p class="small"><b>Admin bass: George / Elie / Michel.</b> El sheet byet7addas 3a nafs el closing, w el Audit Log byesajjel el adim w el jdid.</p>'+
+ 
  '<div class="grid2"><div><label>Date el closing</label><input type="date" id="corr_date" value="'+today()+'"></div>'+
  '<div><label>Ref (CLS-...)</label><input id="corr_ref" placeholder="CLS-1001"></div></div>'+
  '<div class="grid2 money"><div><label>Counted USD el jdid</label><input type="number" id="corr_countUSD" inputmode="decimal"></div>'+
  '<div><label>Counted L.L. el jdid</label><input type="number" id="corr_countLL" inputmode="decimal"></div></div>'+
- '<label>Sabab el correction (lazim)</label><input id="corr_reason">'+
+ '<label>Sabab el correction</label><input id="corr_reason">'+
  '<label>Admin code</label><div class="codefield"><span class="lock" aria-hidden="true">&#128274;</span><input type="password" id="corr_adminCode" autocomplete="off" aria-label="Admin code" placeholder="Admin code">'+eyeBtn("corr_adminCode")+'</div>'+
  '<button class="btn" id="corr_submit" onclick="submitCorrection()">Submit correction</button></div>'}
 function closingData(){const o={branch:branch,date:($("cDate")&&$("cDate").value)||today(),who:who(),
@@ -1869,7 +1862,7 @@ function calcClosing(){if(!$("cSalesBox"))return;const c=closingData();
  $("cSalesBox").classList.toggle("bad",!!(c.netTotalLL!==null&&(c.netLL||c.netUSD)&&Math.round(c.breakTotalLL-c.netTotalLL)));
  const bad=!!(c.far2USD||c.far2LL),countedEmpty=$("c_countUSD").value===""&&$("c_countLL").value==="";
  $("cDrawerBox").innerHTML=(countedEmpty&&(c.expectedUSD||c.expectedLL)?
-  "<b>Cash on hand ba3d ma n7at.</b> 3odd el drawer abel el submit.<br>":"")+
+  "<b>Cash on hand ba3d ma n7at.</b><br>":"")+
   "Expected drawer: <b>"+moneyUSD(c.expectedUSD)+" + "+moneyLL(c.expectedLL)+"</b><br>Cash on hand: <b>"+
   moneyUSD(c.countUSD)+" + "+moneyLL(c.countLL)+"</b><br>"+
   (bad?"<b>FAR2: "+moneyUSD(c.far2USD)+" / "+moneyLL(c.far2LL)+"</b> Ektoub el sabab bel note."
@@ -1964,11 +1957,7 @@ function fillCorrection(date,ref,usd,ll){$("corr_date").value=date;$("corr_ref")
  $("corr_countUSD").value=usd||"";$("corr_countLL").value=ll||"";
  $("corr_reason").scrollIntoView({behavior:"smooth"})}
 
-function dataDestHtml(){if(!isAdmin())return "";
- return '<div class="card"><h2>Clock w schedule · wein byerou7o</h2><p class="small">'+
- 'Live: kel branch 3a sheet-o: <b>Kaslik / Dekwaneh / Jounieh Petty Cash 2027</b>, tab <b>Attendance</b> lal clock in/out w tab <b>Schedule</b> lal schedule.<br>'+
- (STAGING?'<b>Staging halla2:</b> el clock w el schedule byedallo 3a hal telephone bass (queue), ma byerou7o 3al sheet. Backend el Attendance/Schedule mjahhaz, bass ba3d ma n3amal deploy. Go-live: deploy el backend, ba3den staging off.':
- 'Backend mjahhaz lal Attendance w Schedule tabs bel branch sheets.')+'</p></div>'}
+function dataDestHtml(){return ""}
 /* ---- dashboard (admin) ---- */
 function fetchDash(){const url=(window.MEETUP_OPS_API||"").trim();if(!url){dashError="Backend ma nwasal.";return}
  fetch(url+"?action=dashboard&date="+encodeURIComponent(today()))
@@ -2051,7 +2040,7 @@ function renderDashboard(){
  '<div class="stat"><b>'+d.maintenance.filter(m=>m.status!=="done"&&m.status!=="draft").length+"</b><span>Maintenance open</span></div>"+
  '<div class="stat"><b>'+d.inventory.filter(x=>x.status==="submitted"&&x.date===today()).length+"</b><span>Jard submitted el yom</span></div></div>"+
  '<div class="card"><h2>Attendance el yom · all branches</h2>'+
- (STAGING?'<p class="small">Staging: attendance w schedule men hal telephone bass, ma byerou7o 3al sheet ba3d.</p>':"")+"</div>"+dataDestHtml()+
+ "</div>"+
  attHtml+
  (alerts.length?'<div class="card"><h2>Alerts</h2>'+alerts.map(a=>'<p class="small">&#9888; '+esc(a)+"</p>").join("")+"</div>":"")+
  '<div class="card"><h2>Orders · Jard · Maintenance · Closing</h2>'+sumHtml+
@@ -2067,7 +2056,7 @@ function renderDashboard(){
     ((c.far2Lbp||c.far2Usd)?" · FAR2 "+moneyUSD(c.far2Usd)+" / "+moneyLL(c.far2Lbp):" · Drawer mazbout")
     :"Closing ba3d ma nba3at")+"<br>Checklists: "+
     (["opening","closing"].map(t=>t+" "+(r.checklists&&r.checklists[t]?r.checklists[t].done+"/"+r.checklists[t].total:"-")).join(" · "))+
-    "</span></p>"}).join(""):'<p class="small">Ekbos Refresh la te2ra el sheets.</p>')+
+    "</span></p>"}).join(""):"") +
   '<button class="btn ghost" onclick="fetchDash()">Refresh men el sheets</button></div>'}
 
 
@@ -2080,7 +2069,7 @@ function renderProfile(){$("profileMeta").textContent=who()+" · "+(isAdmin()?"A
  '<button class="btn danger" onclick="logout()">Logout · Switch user</button></div>'+
  staffMgmtHtml()+dataDestHtml()+
  '<div class="card"><h2>Waiting queue</h2><p class="small">'+q.length+" waiting"+
- (STAGING?" · Staging: ma byerou7o 3al sheet":"")+"</p>"+
+ +"</p>"+
  (q.length?'<pre>'+esc(q.map(p=>p.action+" · "+(p.branch||"")+" · "+(p.ref||"")).join("\n"))+"</pre>":"")+
  (STAGING&&q.length?'<button class="btn danger" onclick="setQueue([]);renderAll()">Msa7 el staging queue</button>':"")+
  (!STAGING&&q.length?'<button class="btn green" onclick="flushQueue()">Jarreb eb3at halla2</button>':"")+"</div>"+
