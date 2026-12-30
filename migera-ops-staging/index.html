@@ -766,13 +766,7 @@ function renderQueue(){const n=queue().length,off=!navigator.onLine;
    Live: code is checked by backend against Staff tab + Config admin codes
    in branch workbooks (sheet, never GitHub). Staging: demo codes below,
    TEST ONLY, removed at go-live when STAGING=false. */
-const DEMO_STAFF=[
- {name:"Elie",branch:"All",role:"admin",code:"9001",active:true,demo:true},
- {name:"George",branch:"All",role:"admin",code:"9002",active:true,demo:true},
- {name:"Michel",branch:"All",role:"admin",code:"9003",active:true,demo:true},
- {name:"Sara TEST",branch:"Kaslik",role:"staff",code:"1111",active:true,demo:true},
- {name:"Karim TEST",branch:"Dekwaneh",role:"staff",code:"2222",active:true,demo:true},
- {name:"Maya TEST",branch:"Jounieh",role:"staff",code:"3333",active:true,demo:true}];
+const DEMO_STAFF=[];
 function staffList(){let x=null;try{x=JSON.parse(localStorage.getItem("mo_staff_staging")||"null")}catch(e){}
  if(!Array.isArray(x))return STAGING?DEMO_STAFF.slice():[];
  x=x.map(u=>["elie","elias","george","michel"].includes(String(u.name||"").trim().toLowerCase())?Object.assign({},u,{branch:"All",role:"admin"}):u);
@@ -787,11 +781,7 @@ function setSession(u,code){const adm=["elie","elias","george","michel"].include
  localStorage.removeItem("mo_who");localStorage.removeItem("mo_code");localStorage.removeItem("mo_role")}
 function clearCodeFields(){["loginCode","st_code","corr_adminCode","cardCode"].forEach(id=>{const el=$(id);if(el){el.value="";el.type="password";const b=el.parentElement&&el.parentElement.querySelector(".eye");if(b){b.classList.remove("on");b.setAttribute("aria-label","Show code");b.setAttribute("aria-pressed","false");b.innerHTML="&#128065;"}}});const m=$("loginMsg");if(m)m.textContent=""}
 function logout(){if(typeof captureClosingDraft==="function")captureClosingDraft();closingFormKey=null;shownStaffCodes.clear();session=null;role="staff";sessionStorage.removeItem("mo_session");["mo_who","mo_code","mo_role","mo_profile","mo_user"].forEach(k=>localStorage.removeItem(k));clearCodeFields();show("login");clearCodeFields()}
-function renderLogin(){clearCodeFields();$("demoCodes").innerHTML=STAGING?
- '<h2>Staging demo codes · TEST ONLY</h2><p class="small">Admin: Elie 9001 · George 9002 · Michel 9003<br>'+
- 'Staff: Sara TEST Kaslik 1111 · Karim TEST Dekwaneh 2222 · Maya TEST Jounieh 3333<br>'+
- '</p>':
- ''}
+function renderLogin(){clearCodeFields();$("demoCodes").innerHTML='<h2>Login required</h2><p class="small">Use your staff code. Codes are not shown here.</p>'}
 function doLogin(){const code=($("loginCode").value||"").trim();
  if(!code){$("loginMsg").textContent="7ot el code awwal.";return}
  if(STAGING){const u=staffList().find(x=>x.active&&String(x.code)===code);
