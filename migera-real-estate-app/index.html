@@ -8,7 +8,7 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="default">
 <meta name="apple-mobile-web-app-title" content="Migera Real Estate">
-<title>Migera Real Estate | مشاريع مختارة</title>
+<title>عقارات جورجيا | مشاريع مختارة | Migera</title>
 <!-- Google tag (gtag.js) -->
 <script async src="https://www.googletagmanager.com/gtag/js?id=G-7TQ90ELW5W"></script>
 <script>
@@ -171,7 +171,7 @@ header .headSide{display:flex;align-items:center;gap:8px}
 <section class="view on" id="view-home">
  <div class="hero"><div class="k" data-i18n="heroK">جورجيا · تبليسي وباطومي وكوبوليتي وبازاليتي</div>
  <h1 data-i18n="heroH">مشاريع مختارة</h1>
- <p data-i18n="heroP">يساعدك فريق Migera على مقارنة الموقع ونوع الوحدة وخطة الدفع والكلفة الكاملة قبل اتخاذ القرار. يتم تأكيد السعر والتوفر عند الاستفسار، وبشكل واضح قبل أي حجز.</p>
+ <p data-i18n="heroP">يساعدك فريق Migera على مقارنة الموقع ونوع الوحدة وخطة الدفع والكلفة الكاملة قبل اتخاذ القرار. يتم تأكيد السعر والتوفر عند الاستفسار، وبشكل واضح قبل أي حجز.</p><div class="wa-row wa-first-screen" style="display:flex;gap:10px;flex-wrap:wrap;margin:14px 0"><a class="wa-btn" target="_blank" rel="noopener" href="https://wa.me/966569522777" style="background:#1FA855;color:#fff;padding:12px 18px;border-radius:999px;font-weight:800;text-decoration:none">واتساب السعودية</a><a class="wa-btn" target="_blank" rel="noopener" href="https://wa.me/96176460846" style="background:#1FA855;color:#fff;padding:12px 18px;border-radius:999px;font-weight:800;text-decoration:none">واتساب لبنان</a></div>
  <div class="stats"><div><b>16</b><span data-i18n="statProjects">مشاريع مختارة</span></div><div><b>4</b><span data-i18n="statAreas">مناطق</span></div><div><b data-i18n="statLang">عربي</b><span data-i18n="statSupport">دعم كامل</span></div></div></div>
  <div class="heroBtns"><button class="shortlistBtn" onclick="showView('enquire')" data-i18n="shortlistCta">اطلب قائمتك المختصرة</button><button class="guideBtn" onclick="showView('guide')" data-i18n="buyerGuide">دليل الشراء</button></div><div class="heroBtns"><button class="shareBtn" onclick="shareApp()" data-i18n="shareApp">مشاركة التطبيق</button></div>
  <div class="installStrip" id="installStrip"><span data-i18n="installText">احفظ Migera Real Estate على شاشتك الرئيسية للوصول السريع.</span><button onclick="installApp()" data-i18n="installBtn">حفظ</button><button class="x" onclick="dismissInstall()" aria-label="x">×</button></div>
@@ -472,7 +472,7 @@ window.addEventListener("beforeinstallprompt",e=>{e.preventDefault();deferredIns
 function isStandalone(){return window.matchMedia("(display-mode: standalone)").matches||window.navigator.standalone===true}
 function updateInstall(){
  const el=$("installStrip");if(!el)return;
- const show=!isStandalone()&&localStorage.getItem("migeraInstallDismissed")!=="1";
+ const show=window.__migeraInstallReady===true&&!isStandalone()&&localStorage.getItem("migeraInstallDismissed")!=="1";
  el.className="installStrip"+(show?" on":"");
 }
 async function installApp(){
@@ -480,6 +480,7 @@ async function installApp(){
  alert(t("installIos"));
 }
 function dismissInstall(){localStorage.setItem("migeraInstallDismissed","1");updateInstall()}
+setTimeout(()=>{window.__migeraInstallReady=true;updateInstall()},20000);window.addEventListener("scroll",()=>{if(window.scrollY>600){window.__migeraInstallReady=true;updateInstall()}},{passive:true});
 applyLang();
 (function(){
  const q=new URLSearchParams(window.location.search);
@@ -491,8 +492,8 @@ applyLang();
  if(d.project&&projects.some(p=>p.name===d.project))$("eProject").value=d.project;
  const proj=q.get("project");if(proj&&projects.some(p=>p.name===proj))setTimeout(()=>openProject(proj),350);
 })();
-window.addEventListener("load",()=>setTimeout(()=>$("splash").classList.add("hide"),950));
-setTimeout(()=>$("splash").classList.add("hide"),1800);
+window.addEventListener("load",()=>setTimeout(()=>$("splash").classList.add("hide"),150));
+setTimeout(()=>$("splash").classList.add("hide"),450);
 </script>
 </body>
 </html>
