@@ -803,3 +803,29 @@ strong { font-weight: 500; color: var(--charcoal); }
 .trust-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(230px,1fr));gap:1rem;margin-top:1.4rem}
 .trust-card{background:#fff;border:1px solid #E7DCCB;border-radius:16px;padding:1.2rem;text-align:start}
 .trust-card h3{margin:.2rem 0 .5rem}.trust-card p{color:#5c5347;line-height:1.6;font-size:.95rem}
+
+/* Mobile audit fixes 2026-12-30 */
+.navbar{align-items:center!important}
+.nav-logo{overflow:visible!important;max-width:62%}
+.nav-logo img{height:30px!important;object-fit:contain}
+.nav-menu{background:#000!important;opacity:1}
+.detail-hero{background:#11110F;color:#fff;padding:calc(var(--nav-h) + 2rem) 1.2rem 2rem}
+.detail-hero h1{color:#fff!important}
+.detail-hero p{color:rgba(255,255,255,.88)!important}
+.section-label{color:#B96A00}
+.detail-hero .section-label,.page-hero-sm .section-label,.meetup-hero .section-label,.re-hero .section-label{color:#FFC46B!important}
+.meetup-stat-l{color:rgba(255,255,255,.78)!important}
+.meetup-locations-list li{color:rgba(255,255,255,.82)!important}
+.lang-visible{display:none}
+@media(max-width:768px){
+ .navbar{padding:0 .8rem!important;align-items:center!important;padding-bottom:0!important}
+ .nav-logo{max-width:58%}
+ .nav-logo img{height:24px!important}
+ .lang-visible{display:inline-flex;align-items:center;margin-inline-start:auto;margin-inline-end:.6rem;color:#FFC46B;font-weight:700;text-decoration:none;font-size:.95rem}
+ .nav-menu{top:var(--nav-h);background:#000!important;box-shadow:0 18px 40px rgba(0,0,0,.45)}
+ .meetup-hero{overflow:hidden}
+ .meetup-hero-grid,.meetup-hero-text,.meetup-hero-card{max-width:100%;box-sizing:border-box}
+ .meetup-hero-card{padding:1.2rem!important}
+ .meetup-tag{letter-spacing:.14em!important;flex-wrap:wrap}
+ .detail-hero h1{font-size:2.4rem}
+}
